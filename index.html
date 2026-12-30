@@ -393,11 +393,15 @@
   let spillCount = 0;
   let lastAccPeakVal = 0;
   let liveTiltRad = 0;
+  let liveRollRad = 0;
   let baseBeta = null;
+  let baseGamma = null;
+  let wokPosX = 0, wokPosY = 0, wokPosZ = 0;
+  let wokVelX = 0, wokVelY = 0, wokVelZ = 0;
   let fsManualShrink = false;
   let gatherStateText = '대기';
   let spillFlashT = 0;
-  let spillFlashSide = 0;
+  let spillFlashX = 0, spillFlashY = 0;
   let flameBoost = 0;
   let soundOn = true;
   let audioCtx = null;
@@ -481,33 +485,36 @@
 
   function spawnWokGrains(ingId, color) {
     const map = {
-      rice: { count: 52, kind: 'rice', r: 4.5 },
-      egg: { count: 18, kind: 'egg', r: 4.8 },
-      scallion: { count: 16, kind: 'veg', r: 4.2 },
-      ham: { count: 14, kind: 'chunk', r: 5.4 },
-      shrimp: { count: 10, kind: 'chunk', r: 6.2 },
-      seafood: { count: 12, kind: 'chunk', r: 5.8 },
-      finish: { count: 14, kind: 'veg', r: 3.6 },
-      soy: { count: 12, kind: 'drop', r: 3.2 },
-      oil: { count: 10, kind: 'drop', r: 3.4 },
-      garlic: { count: 12, kind: 'veg', r: 3.8 },
-      kimchi: { count: 16, kind: 'chunk', r: 5.2 },
-      pork: { count: 12, kind: 'chunk', r: 5.5 }
+      rice: { count: 64, kind: 'rice', r: 5.0 },
+      egg: { count: 22, kind: 'egg', r: 5.4 },
+      scallion: { count: 20, kind: 'veg', r: 4.5 },
+      ham: { count: 16, kind: 'chunk', r: 5.8 },
+      shrimp: { count: 11, kind: 'chunk', r: 6.8 },
+      seafood: { count: 14, kind: 'chunk', r: 6.2 },
+      finish: { count: 16, kind: 'veg', r: 3.8 },
+      soy: { count: 14, kind: 'drop', r: 3.6 },
+      oil: { count: 12, kind: 'drop', r: 3.8 },
+      garlic: { count: 14, kind: 'veg', r: 4.0 },
+      kimchi: { count: 18, kind: 'chunk', r: 5.6 },
+      pork: { count: 14, kind: 'chunk', r: 5.9 }
     };
-    const cfg = map[ingId] || { count: 12, kind: 'chunk', r: 4.6 };
+    const cfg = map[ingId] || { count: 14, kind: 'chunk', r: 5.0 };
     for (let i = 0; i < cfg.count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const d = Math.sqrt(Math.random()) * 78;
       grains.push({
-        x: (Math.random() - 0.5) * 90,
-        y: -18 - Math.random() * 55,
-        vx: (Math.random() - 0.5) * 90,
-        vy: -30 - Math.random() * 60,
+        x: Math.cos(a) * d,
+        y: Math.sin(a) * d,
+        z: 18 + Math.random() * 45,
+        vx: (Math.random() - 0.5) * 40,
+        vy: (Math.random() - 0.5) * 40,
+        vz: 15 + Math.random() * 40,
         ang: Math.random() * Math.PI * 2,
-        vang: (Math.random() - 0.5) * 8,
+        vang: (Math.random() - 0.5) * 7,
         r: cfg.r * (0.85 + Math.random() * 0.3),
         color: color,
         kind: cfg.kind,
-        ingId: ingId,
-        air: true
+        ingId: ingId
       });
     }
     if (ingId === 'egg') {
@@ -516,7 +523,7 @@
     if (ingId === 'soy') {
       grains.forEach(g => { if (g.kind === 'rice' && Math.random() < 0.45) g.color = '#EAB308'; });
     }
-    if (grains.length > 140) grains = grains.slice(grains.length - 140);
+    if (grains.length > 170) grains = grains.slice(grains.length - 170);
   }
 
   function updateFsIngButton() {
@@ -583,26 +590,33 @@
     burn = clamp(burn - (inSweet ? 1.8 : 0.6), 0, 100);
     heat = clamp(heat + 1.2, 40, 100);
 
-    // Visual sparks + real grain impulse!
+    // Visual sparks + 3D wok impulse + top-down grain response!
     if (inSweet) spawnParticles(5, '#FDBA74', 'spark');
-    const power = lastAccPeakVal > 0 ? clamp(lastAccPeakVal / 6.2, 0.75, 2.05) : 1.05;
-    const isWild = power > 1.48 || currentHz > 3.7 || Math.abs(liveTiltRad) > 0.34;
+    const power = lastAccPeakVal > 0 ? clamp(lastAccPeakVal / 6.0, 0.75, 2.05) : 1.05;
+    const tiltMag = Math.hypot(liveRollRad, liveTiltRad);
+    const isWild = power > 1.48 || currentHz > 3.7 || tiltMag > 0.38;
+
+    // Kick the wok itself slightly forward/upward/sideways!
+    wokVelY -= (260 + Math.random() * 90) * clamp(power, 0.8, 1.4);
+    wokVelZ += (220 + Math.random() * 60) * clamp(power, 0.8, 1.4);
+    wokVelX += (Math.random() - 0.5) * 140 * clamp(power, 0.8, 1.4);
+
     grains.forEach(g => {
-      // Edge grains get stronger upward & inward curl during sweet toss,
-      // OR get flung OUT over the rim if shaken too violently or tilted!
-      const edgeFactor = g.x / 105; // -1..1
-      if (isWild && Math.abs(g.x) > 58 && Math.random() < 0.42) {
-        // Launch violently outward over rim!
-        const dir = g.x >= 0 ? 1 : -1;
-        g.vx += dir * (130 + Math.random() * 140) * power;
-        g.vy = -(220 + Math.random() * 120) * power;
+      const dist = Math.hypot(g.x, g.y) || 1;
+      const nx = g.x / dist, ny = g.y / dist;
+      if (isWild && dist > 64 && Math.random() < 0.45) {
+        // Fling outward past the circular rim!
+        g.vx += nx * (150 + Math.random() * 140) * power + liveRollRad * 180;
+        g.vy += ny * (150 + Math.random() * 140) * power + liveTiltRad * 180;
+        g.vz = (140 + Math.random() * 90) * power;
       } else {
-        // Classic Ko & Hu elliptical toss: throw UP and back INWARD toward center!
-        g.vx = g.vx * 0.35 - edgeFactor * (95 + Math.random() * 65) + (Math.random() - 0.5) * 45;
-        g.vy = -(165 + Math.random() * 95) * clamp(power, 0.8, 1.38);
+        // Smooth radial inward toss + gentle wok-hei swirl!
+        const swirl = (Math.random() - 0.3) * 55;
+        g.vx = g.vx * 0.32 - nx * (65 + dist * 0.9) - ny * swirl;
+        g.vy = g.vy * 0.32 - ny * (65 + dist * 0.9) + nx * swirl - 25;
+        g.vz = (145 + Math.random() * 85) * clamp(power, 0.8, 1.35);
       }
       g.vang = (Math.random() - 0.5) * 14;
-      g.air = true;
     });
     lastAccPeakVal = 0;
 
@@ -708,7 +722,7 @@
   function resetCook() {
     running = false;
     tossTimes = []; tossCount = 0; currentHz = 0; hzSamples = []; phaseSamples = []; phaseEst = null;
-    grains = []; spilled = []; spillCount = 0; lastAccPeakVal = 0; fsManualShrink = false;
+    grains = []; spilled = []; spillCount = 0; lastAccPeakVal = 0; fsManualShrink = false; baseBeta = null; baseGamma = null; wokPosX = 0; wokPosY = 0; wokPosZ = 0; wokVelX = 0; wokVelY = 0; wokVelZ = 0;
     addedIds = []; wrongCount = 0; wokHei = 0; fluff = 0; heat = 62; burn = 0;
     activePhase = -1; particles = []; wokAnimT = 0;
     document.getElementById('btn-toss').disabled = true;
@@ -857,15 +871,21 @@
   }
 
   function onOrient(e) {
-    if (e.beta === null || e.beta === undefined) return;
-    const beta = e.beta;
-    const dBeta = Math.abs(beta - prevBeta);
-    if (dBeta > 6.5) lastTiltPeakTime = performance.now();
-    if (baseBeta === null) baseBeta = beta;
-    const relBeta = clamp(beta - baseBeta, -45, 45);
-    liveTiltRad = (relBeta * Math.PI) / 180 * 0.72;
-    prevBeta = beta;
-    lastBeta = beta;
+    if (e.beta !== null && e.beta !== undefined) {
+      const beta = e.beta;
+      const dBeta = Math.abs(beta - prevBeta);
+      if (dBeta > 6.5) lastTiltPeakTime = performance.now();
+      if (baseBeta === null) baseBeta = beta;
+      const relBeta = clamp(beta - baseBeta, -42, 42);
+      liveTiltRad = (relBeta * Math.PI) / 180 * 0.75;
+      prevBeta = beta;
+      lastBeta = beta;
+    }
+    if (e.gamma !== null && e.gamma !== undefined) {
+      if (baseGamma === null) baseGamma = e.gamma;
+      const relGamma = clamp(e.gamma - baseGamma, -42, 42);
+      liveRollRad = (relGamma * Math.PI) / 180 * 0.75;
+    }
   }
 
   function hasVec(v) {
@@ -883,6 +903,14 @@
     const g = smoothAcc / 9.8;
     document.getElementById('sensor-raw').textContent = `a=${g.toFixed(2)}g · β=${Math.round(lastBeta)}° · ${useLin ? 'LIN' : 'GRV'}`;
 
+    // Drive continuous 3D wok translation from real phone acceleration!
+    if (useLin && acc) {
+      const ax = acc.x || 0, ay = acc.y || 0, az = acc.z || 0;
+      wokVelX += clamp(ax, -12, 12) * 18 * 0.06;
+      wokVelY += clamp(-ay, -12, 12) * 26 * 0.06;
+      wokVelZ += clamp(az, -12, 12) * 22 * 0.06;
+    }
+
     const now = performance.now();
     if (running && smoothAcc > motionThreshold) lastAccPeakVal = Math.max(lastAccPeakVal, smoothAcc);
     if (running && smoothAcc > motionThreshold && prevSmoothAcc <= motionThreshold && now - lastMotionToss > 180) {
@@ -898,7 +926,7 @@
     prevSmoothAcc = smoothAcc;
   }
 
-  // Side-View Wok Canvas Renderer (Fullscreen-Responsive + Reactive Grain Physics)
+  // Top-Down (Overhead) 3D-Moving Wok Canvas Renderer
   function drawWok(now) {
     const canvas = document.getElementById('wok-canvas');
     const ctx = canvas.getContext('2d');
@@ -934,110 +962,138 @@
       heat = clamp(heat + dt * 0.4, 40, 100);
     }
 
+    // Spring-damper 3D wok motion (앞뒤 Y, 좌우 X, 상하 Z)
+    let animY = 0, animZ = 0, animX = 0;
     if (wokAnimT > 0) {
       wokAnimT = Math.max(0, wokAnimT - dt * 3.1);
       const p = 1 - wokAnimT;
       activePhase = Math.min(3, Math.floor(p * 4));
       const ang = p * Math.PI * 2;
-      wokShift = Math.sin(ang) * 32;
-      wokTilt = liveTiltRad * 0.55 - 0.04 + Math.sin(ang - 1.0) * 0.28;
+      animY = -Math.sin(ang) * 38;        // forward / back slide
+      animZ = Math.max(0, Math.sin(ang - 0.35)) * 28; // lift up / drop down
+      animX = Math.sin(ang * 2) * 8;      // subtle lateral wobble
     } else {
       activePhase = -1;
-      wokShift *= 0.85;
-      wokTilt = wokTilt * 0.82 + (liveTiltRad * 0.65 - 0.03) * 0.18;
     }
+
+    // Target offset from live phone tilt (gives instant physical feel!)
+    const targetX = clamp(liveRollRad * 62 + animX, -58, 58);
+    const targetY = clamp(liveTiltRad * 88 + animY, -78, 78);
+    const targetZ = clamp(animZ, 0, 48);
+
+    const k = 38, damp = 7.8;
+    wokVelX += ((targetX - wokPosX) * k - wokVelX * damp) * dt;
+    wokVelY += ((targetY - wokPosY) * k - wokVelY * damp) * dt;
+    wokVelZ += ((targetZ - wokPosZ) * 45 - wokVelZ * 8.5) * dt;
+    wokPosX = clamp(wokPosX + wokVelX * dt, -70, 70);
+    wokPosY = clamp(wokPosY + wokVelY * dt, -95, 95);
+    wokPosZ = clamp(wokPosZ + wokVelZ * dt, 0, 60);
+
     flameBoost = Math.max(0, flameBoost - dt * 2.2);
     spillFlashT = Math.max(0, spillFlashT - dt * 1.8);
 
-    // Update persistent grain physics in wok-local coordinates!
-    // Bowl curve: bottom at y=28, rim at x=+-108, y=-18
-    const bowlHalfW = 108;
-    const bowlFloor = (x) => 28 - (x * x) / 252; // parabola matching arc
-    let sumAbsX = 0;
+    // 2D radial + Z-height grain physics inside circular wok (radius R=126)
+    const R = 126;
+    const tiltGx = Math.sin(liveRollRad) * 460 - wokVelX * 1.1;
+    const tiltGy = Math.sin(liveTiltRad) * 460 - wokVelY * 1.1;
+    const gravZ = 680;
+    let sumR = 0;
     const remain = [];
-    const cosT = Math.cos(wokTilt), sinT = Math.sin(wokTilt);
-    const tiltAccelX = sinT * 560; // rolling force from live wok tilt!
-    const gravityY = 640;
 
     for (let i = 0; i < grains.length; i++) {
       const g = grains[i];
-      g.vx += tiltAccelX * dt;
-      g.vy += gravityY * dt;
+      g.vx += tiltGx * dt;
+      g.vy += tiltGy * dt;
+      g.vz -= gravZ * dt;
+
       g.x += g.vx * dt;
       g.y += g.vy * dt;
+      g.z += g.vz * dt;
       g.ang += g.vang * dt;
 
-      // Check rim overflow -> SPILL OUT!
-      if (g.y < -12 && Math.abs(g.x) > bowlHalfW + 2) {
-        const side = g.x >= 0 ? 1 : -1;
-        spilled.push({
-          wx: wokShift + g.x * cosT - g.y * sinT,
-          wy: g.x * sinT + g.y * cosT,
-          vx: (g.vx + side * 80) * 0.9,
-          vy: g.vy - 40,
-          r: g.r,
-          color: g.color,
-          kind: g.kind,
-          ang: g.ang,
-          life: 1.4
-        });
-        spillCount++;
-        spillFlashT = 1.0;
-        spillFlashSide = side;
-        if (navigator.vibrate && spillCount % 3 === 1) try { navigator.vibrate(15); } catch {}
-        continue;
-      }
+      const dist = Math.hypot(g.x, g.y) || 0.001;
+      const nx = g.x / dist, ny = g.y / dist;
 
-      // Check curved bowl collision
-      const fy = bowlFloor(clamp(g.x, -bowlHalfW, bowlHalfW));
-      if (Math.abs(g.x) <= bowlHalfW + 4 && g.y > fy - g.r) {
-        g.y = fy - g.r;
-        // Normal slope pushes grains INWARD toward bottom center!
-        const slope = (-2 * g.x) / 252;
-        if (g.vy > 60) {
-          g.vy = -g.vy * 0.24;
-          g.vx += slope * 95;
+      // Bowl height rises smoothly toward the rim!
+      const floorZ = (dist * dist) / (R * R) * 28;
+      if (dist <= R + 4 && g.z < floorZ) {
+        g.z = floorZ;
+        if (g.vz < -50) {
+          g.vz = -g.vz * 0.25;
+          // Bounce inward off curved slope
+          g.vx -= nx * 48;
+          g.vy -= ny * 48;
         } else {
-          g.vy = 0;
-          g.vx += slope * 380 * dt; // natural bowl centering
-          g.vx *= 0.89;
+          g.vz = 0;
+          // Concave radial slope pulls grains INWARD to gather at the center!
+          const pull = (dist / R) * 340 * dt;
+          g.vx -= nx * pull;
+          g.vy -= ny * pull;
+          g.vx *= 0.90;
+          g.vy *= 0.90;
           g.vang *= 0.85;
-          g.air = false;
         }
       }
 
-      // Soft rim wall friction unless moving fast enough to spill out
-      if (g.y >= -12 && Math.abs(g.x) > bowlHalfW - g.r) {
-        const side = g.x >= 0 ? 1 : -1;
-        if (Math.abs(g.vx) < 155) {
-          g.x = side * (bowlHalfW - g.r);
-          g.vx = -g.vx * 0.35;
+      // Check 360-degree circular rim overflow -> SPILL OUT!
+      if (dist > R + g.r * 0.2) {
+        const radialVel = g.vx * nx + g.vy * ny;
+        if (g.z > 18 || radialVel > 135 || Math.hypot(liveRollRad, liveTiltRad) > 0.36) {
+          spilled.push({
+            wx: wokPosX + g.x,
+            wy: wokPosY + g.y,
+            wz: Math.max(8, g.z),
+            vx: g.vx + nx * 60,
+            vy: g.vy + ny * 60,
+            vz: g.vz * 0.5,
+            r: g.r,
+            color: g.color,
+            kind: g.kind,
+            ang: g.ang,
+            life: 1.4
+          });
+          spillCount++;
+          spillFlashT = 1.0;
+          spillFlashX = wokPosX + nx * (R + 24);
+          spillFlashY = wokPosY + ny * (R + 24);
+          if (navigator.vibrate && spillCount % 3 === 1) try { navigator.vibrate(14); } catch {}
+          continue;
+        } else {
+          // Softly rebound inside rim wall
+          g.x = nx * (R - g.r);
+          g.y = ny * (R - g.r);
+          if (radialVel > 0) {
+            g.vx -= nx * radialVel * 1.35;
+            g.vy -= ny * radialVel * 1.35;
+          }
         }
       }
 
-      sumAbsX += Math.abs(g.x);
+      sumR += dist;
       remain.push(g);
     }
     grains = remain;
 
-    // Update spilled grains outside wok
+    // Update spilled grains falling outside wok
     spilled.forEach(sp => {
       sp.wx += sp.vx * dt;
       sp.wy += sp.vy * dt;
-      sp.vy += 680 * dt;
-      sp.ang += 5 * dt;
+      sp.vz -= 520 * dt;
+      sp.wz += sp.vz * dt;
+      sp.ang += 6 * dt;
       sp.life -= dt * 0.72;
     });
-    spilled = spilled.filter(sp => sp.life > 0 && sp.wy < 220);
+    spilled = spilled.filter(sp => sp.life > 0);
 
-    // Compute gathering indicator
+    // Gathering indicator
+    const tiltMag = Math.hypot(liveRollRad, liveTiltRad);
     if (grains.length === 0) {
       gatherStateText = '재료 투입 대기';
     } else {
-      const avgSpread = sumAbsX / grains.length;
-      if (Math.abs(wokTilt) > 0.34) gatherStateText = '⚠️ 기울기 과다';
-      else if (avgSpread < 38) gatherStateText = '● 안으로 모임';
-      else if (avgSpread > 64) gatherStateText = '↔ 넓게 펼침';
+      const avgR = sumR / grains.length;
+      if (tiltMag > 0.36) gatherStateText = '⚠️ 기울기 과다';
+      else if (avgR < 46) gatherStateText = '● 안으로 모임';
+      else if (avgR > 76) gatherStateText = '↔ 넓게 펼침';
       else gatherStateText = '○ 고르게 섞임';
     }
 
@@ -1056,95 +1112,138 @@
 
     ctx.clearRect(0, 0, W, H);
 
-    // Scale wok to fill screen dramatically in fullscreen mode!
-    const scale = isFS ? Math.min(W / 320, H / 410) : Math.min(W / 540, H / 320);
+    // Base scale so overhead wok fills portrait screen richly!
+    const baseScale = isFS ? Math.min(W / 320, H / 440) : Math.min(W / 440, H / 320);
+    const liftScale = 1 + wokPosZ * 0.0042;
     const cx = W * 0.5;
-    const cy = isFS ? H * 0.62 : H * 0.76;
+    const cy = isFS ? H * 0.46 : H * 0.48;
 
     ctx.save();
     ctx.translate(cx, cy);
-    ctx.scale(scale, scale);
+    ctx.scale(baseScale, baseScale);
 
-    // Stove burner rim
-    ctx.fillStyle = '#332924';
-    ctx.fillRect(-120, 26, 240, 18);
-    ctx.fillStyle = '#57463C';
-    ctx.fillRect(-130, 20, 260, 8);
+    // Fixed gas stove grate & flames underneath the moving wok!
+    const burnerGlow = ctx.createRadialGradient(0, 0, 28, 0, 0, 118 + flameBoost * 32);
+    burnerGlow.addColorStop(0, `rgba(56,189,248,${0.28 + flameBoost * 0.25})`);
+    burnerGlow.addColorStop(0.55, `rgba(249,115,22,${0.22 + flameBoost * 0.35})`);
+    burnerGlow.addColorStop(1, 'rgba(249,115,22,0)');
+    ctx.fillStyle = burnerGlow;
+    ctx.beginPath();
+    ctx.arc(0, 0, 118 + flameBoost * 32, 0, Math.PI * 2);
+    ctx.fill();
 
-    // Gas flames
-    const flameH = 26 + flameBoost * 46 + Math.sin(now * 0.025) * 6 + (heat - 50) * 0.32;
-    for (let i = 0; i < 7; i++) {
-      const fx = -75 + i * 25 + Math.sin(now * 0.02 + i) * 4;
-      const g = ctx.createLinearGradient(fx, 26, fx, 26 - flameH);
-      g.addColorStop(0, '#38BDF8');
-      g.addColorStop(0.45, '#F97316');
-      g.addColorStop(1, 'rgba(251,191,36,0)');
-      ctx.fillStyle = g;
+    // Burner ring grate
+    ctx.strokeStyle = 'rgba(120,113,108,0.45)';
+    ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.arc(0, 0, 82, 0, Math.PI * 2); ctx.stroke();
+    for (let i = 0; i < 6; i++) {
+      const a = (i * Math.PI) / 3;
       ctx.beginPath();
-      ctx.moveTo(fx - 12, 26);
-      ctx.quadraticCurveTo(fx, 26 - flameH * 1.15, fx + 12, 26);
-      ctx.closePath(); ctx.fill();
-    }
-
-    // Wok body + handle + persistent grains inside wok-local space
-    ctx.save();
-    ctx.translate(wokShift, 0);
-    ctx.rotate(wokTilt);
-
-    // Subtle interior glow ring when gathered nicely
-    if (gatherStateText.includes('모임') && grains.length > 0) {
-      ctx.strokeStyle = 'rgba(34,197,94,0.35)';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.ellipse(0, 14, 46, 12, 0, 0, Math.PI * 2);
+      ctx.moveTo(Math.cos(a) * 52, Math.sin(a) * 52);
+      ctx.lineTo(Math.cos(a) * 116, Math.sin(a) * 116);
       ctx.stroke();
     }
 
-    // Back iron bowl fill
-    ctx.fillStyle = '#1E1B18';
-    ctx.strokeStyle = '#8C8279';
-    ctx.lineWidth = 4.5;
+    // Dynamic wok shadow on stove (grows & offsets when wok lifts up!)
+    ctx.fillStyle = `rgba(0,0,0,${clamp(0.45 - wokPosZ * 0.004, 0.18, 0.45)})`;
     ctx.beginPath();
-    ctx.arc(0, -68, 128, Math.PI * 0.14, Math.PI * 0.86);
-    ctx.stroke();
-    ctx.fillStyle = '#292524';
-    ctx.beginPath();
-    ctx.arc(0, -68, 124, Math.PI * 0.15, Math.PI * 0.85);
-    ctx.lineTo(-108, -12);
-    ctx.closePath(); ctx.fill();
-
-    // Rim lip highlights (shows left/right edge clearly for spilling!)
-    ctx.fillStyle = '#A8A29E';
-    ctx.beginPath();
-    ctx.arc(-112, -16, 4.5, 0, Math.PI * 2);
-    ctx.arc(112, -16, 4.5, 0, Math.PI * 2);
+    ctx.arc(wokPosX * 0.88 + 8 + wokPosZ * 0.25, wokPosY * 0.88 + 14 + wokPosZ * 0.35, 134 * (1 + wokPosZ * 0.002), 0, Math.PI * 2);
     ctx.fill();
 
-    // Wooden handle extending right
-    ctx.fillStyle = '#78350F';
-    ctx.strokeStyle = '#A16207';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.roundRect(114, -22, 128, 18, 8);
-    ctx.fill(); ctx.stroke();
+    // Moving Top-Down Wok!
+    ctx.save();
+    ctx.translate(wokPosX, wokPosY);
+    ctx.scale(liftScale, liftScale);
+    ctx.rotate(liveRollRad * 0.14);
 
-    // Draw reactive grains inside the wok!
+    // Subtle flames licking up around the rim during strong toss / soy sauce
+    if (flameBoost > 0.15) {
+      for (let i = 0; i < 12; i++) {
+        const a = (i * Math.PI * 2) / 12 + now * 0.008;
+        const fx = Math.cos(a) * (R + 6), fy = Math.sin(a) * (R + 6);
+        const fr = 12 + flameBoost * 20 + Math.sin(now * 0.03 + i) * 5;
+        const fg = ctx.createRadialGradient(fx, fy, 2, fx, fy, fr);
+        fg.addColorStop(0, `rgba(251,191,36,${flameBoost * 0.85})`);
+        fg.addColorStop(0.55, `rgba(249,115,22,${flameBoost * 0.55})`);
+        fg.addColorStop(1, 'rgba(249,115,22,0)');
+        ctx.fillStyle = fg;
+        ctx.beginPath(); ctx.arc(fx, fy, fr, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+
+    // Wooden handle extending downward toward user's hand!
+    ctx.save();
+    ctx.rotate(0.18); // slight right-hand ergonomic angle
+    ctx.fillStyle = '#5C2D0C';
+    ctx.strokeStyle = '#92400E';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.roundRect(-14, R - 4, 28, 128, 12);
+    ctx.fill(); ctx.stroke();
+    // Steel collar rivet
+    ctx.fillStyle = '#A8A29E';
+    ctx.beginPath();
+    ctx.roundRect(-16, R - 6, 32, 20, 4);
+    ctx.fill();
+    ctx.restore();
+
+    // Concave iron wok interior (radial shading makes it look deeply bowled!)
+    const wokGrad = ctx.createRadialGradient(-18, -22, 10, 0, 0, R + 8);
+    wokGrad.addColorStop(0, '#3D3733');
+    wokGrad.addColorStop(0.45, '#26221F');
+    wokGrad.addColorStop(0.85, '#171412');
+    wokGrad.addColorStop(1, '#44403C');
+    ctx.fillStyle = wokGrad;
+    ctx.strokeStyle = '#A8A29E';
+    ctx.lineWidth = 5.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, R, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Subtle concentric spun-iron sheen rings
+    ctx.strokeStyle = 'rgba(255,255,255,0.045)';
+    ctx.lineWidth = 1.5;
+    [42, 74, 104].forEach(rad => {
+      ctx.beginPath(); ctx.arc(0, 0, rad, 0, Math.PI * 2); ctx.stroke();
+    });
+
+    // Green gathering zone ring when grains are nicely gathered inward!
+    if (gatherStateText.includes('모임') && grains.length > 0) {
+      ctx.strokeStyle = 'rgba(34,197,94,0.48)';
+      ctx.lineWidth = 3;
+      ctx.setLineDash([7, 5]);
+      ctx.beginPath(); ctx.arc(0, 0, 52, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // Draw reactive grains inside the wok (sorted by height z so airborne ones sit on top!)
+    grains.sort((a, b) => a.z - b.z);
     for (let i = 0; i < grains.length; i++) {
       const g = grains[i];
+      const gScale = 1 + clamp(g.z * 0.0085, 0, 0.72);
+      // Tiny shadow beneath airborne grain
+      if (g.z > 8) {
+        ctx.fillStyle = 'rgba(0,0,0,0.34)';
+        ctx.beginPath();
+        ctx.arc(g.x + g.z * 0.14, g.y + g.z * 0.18, g.r * 0.9, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.save();
       ctx.translate(g.x, g.y);
+      ctx.scale(gScale, gScale);
       ctx.rotate(g.ang);
       ctx.fillStyle = g.color;
       if (g.kind === 'rice') {
         ctx.beginPath();
-        ctx.ellipse(0, 0, g.r * 1.15, g.r * 0.58, 0, 0, Math.PI * 2);
+        ctx.ellipse(0, 0, g.r * 1.18, g.r * 0.62, 0, 0, Math.PI * 2);
         ctx.fill();
       } else if (g.kind === 'chunk') {
         ctx.beginPath();
-        ctx.roundRect(-g.r * 0.85, -g.r * 0.65, g.r * 1.7, g.r * 1.3, 2);
+        ctx.roundRect(-g.r * 0.85, -g.r * 0.65, g.r * 1.7, g.r * 1.3, 2.5);
         ctx.fill();
       } else if (g.kind === 'veg') {
-        ctx.fillRect(-g.r * 0.9, -g.r * 0.45, g.r * 1.8, g.r * 0.9);
+        ctx.fillRect(-g.r * 0.9, -g.r * 0.48, g.r * 1.8, g.r * 0.96);
       } else {
         ctx.beginPath();
         ctx.arc(0, 0, g.r * 0.85, 0, Math.PI * 2);
@@ -1152,13 +1251,15 @@
       }
       ctx.restore();
     }
-    ctx.restore(); // end wok-local transform
+    ctx.restore(); // end moving wok transform
 
-    // Draw spilled grains flying outside the wok!
+    // Draw spilled grains flying outside the circular rim!
     spilled.forEach(sp => {
+      const sScale = clamp(0.45 + sp.wz * 0.008, 0.35, 1.3);
       ctx.save();
       ctx.globalAlpha = clamp(sp.life, 0, 1);
       ctx.translate(sp.wx, sp.wy);
+      ctx.scale(sScale, sScale);
       ctx.rotate(sp.ang);
       ctx.fillStyle = sp.color;
       ctx.beginPath();
@@ -1168,22 +1269,22 @@
     });
     ctx.globalAlpha = 1;
 
-    // Spill flash label at rim
+    // Spill flash label at exact rim angle
     if (spillFlashT > 0.05) {
       ctx.globalAlpha = spillFlashT;
       ctx.fillStyle = '#FCA5A5';
       ctx.font = 'bold 14px Pretendard, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('흘림!', spillFlashSide * 135, -38 - (1 - spillFlashT) * 20);
+      ctx.fillText('흘림!', spillFlashX, spillFlashY - (1 - spillFlashT) * 14);
       ctx.globalAlpha = 1;
     }
 
-    // Spark particles (offset into wok space)
+    // Spark particles
     particles.forEach(pt => {
       pt.x += pt.vx * dt;
       pt.y += pt.vy * dt;
-      pt.vy += 680 * dt;
-      pt.life -= dt * (pt.kind === 'spark' ? 2.1 : 0.85);
+      pt.vy += 420 * dt;
+      pt.life -= dt * (pt.kind === 'spark' ? 2.1 : 0.9);
       ctx.globalAlpha = clamp(pt.life, 0, 1);
       ctx.fillStyle = pt.color;
       ctx.beginPath();
@@ -1191,15 +1292,9 @@
       ctx.fill();
     });
     ctx.globalAlpha = 1;
-    particles = particles.filter(p => p.life > 0 && p.y < 320);
+    particles = particles.filter(p => p.life > 0 && p.life > 0.02);
 
-    // Fulcrum indicator dot (in wok-centered coords)
     ctx.restore();
-    if (false) {
-    // Fulcrum indicator dot
-    ctx.fillStyle = 'rgba(20,184,166,0.9)';
-    ctx.beginPath(); ctx.arc(260, 286, 4.5, 0, Math.PI * 2); ctx.fill();
-    }
 
     ctx.fillStyle = 'rgba(255,255,255,0.65)';
     ctx.font = 'bold 11px Pretendard, sans-serif';
