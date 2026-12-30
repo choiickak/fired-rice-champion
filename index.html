@@ -121,6 +121,63 @@
   .hidden { display: none !important; }
   .toast { position: fixed; left: 50%; bottom: calc(22px + env(safe-area-inset-bottom)); transform: translateX(-50%) translateY(16px); opacity: 0; background: #FFF7EE; color: #1C130D; font-size: 12.5px; font-weight: 800; padding: 9px 14px; border-radius: 999px; pointer-events: none; transition: opacity .18s, transform .18s; z-index: 40; white-space: nowrap; }
   .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  /* Full-screen immersive wok mode while cooking */
+  body.cooking-fs { overflow: hidden; touch-action: none; }
+  body.cooking-fs .top,
+  body.cooking-fs .stage-strip,
+  body.cooking-fs .grid > :not(:first-child),
+  body.cooking-fs #result-card,
+  body.cooking-fs .card-head,
+  body.cooking-fs .phase-strip,
+  body.cooking-fs .gauges,
+  body.cooking-fs .controls-row,
+  body.cooking-fs .sensor-status,
+  body.cooking-fs .sensor-tune { display: none !important; }
+  body.cooking-fs .wrap,
+  body.cooking-fs .grid,
+  body.cooking-fs .grid > div,
+  body.cooking-fs .card { margin: 0 !important; padding: 0 !important; border: none !important; background: transparent !important; max-width: none !important; box-shadow: none !important; }
+  body.cooking-fs .wok-stage {
+    position: fixed; inset: 0; width: 100vw; height: 100dvh; z-index: 100;
+    border-radius: 0 !important; border: none !important; margin: 0 !important;
+    background: radial-gradient(circle at 50% 62%, #2b1d13 0%, #140f0b 65%, #0c0907 100%) !important;
+  }
+  body.cooking-fs #wok-canvas { width: 100% !important; height: 100% !important; display: block; }
+  .fs-top-bar {
+    display: none; position: fixed; top: calc(12px + env(safe-area-inset-top)); left: 12px; right: 12px; z-index: 120;
+    justify-content: space-between; align-items: flex-start; gap: 8px; pointer-events: none;
+  }
+  body.cooking-fs .fs-top-bar { display: flex; }
+  .fs-top-bar .fs-group { display: flex; flex-wrap: wrap; gap: 6px; pointer-events: auto; }
+  .fs-chip {
+    background: rgba(20,15,11,0.78); backdrop-filter: blur(8px);
+    border: 1px solid rgba(255,232,204,0.18); border-radius: 999px;
+    padding: 7px 11px; font-size: 12px; font-weight: 700; color: var(--ink);
+    white-space: nowrap;
+  }
+  .fs-chip.warn { color: #FCA5A5; border-color: rgba(239,68,68,0.45); }
+  .fs-chip.ok { color: #86EFAC; border-color: rgba(34,197,94,0.4); }
+  .fs-btn {
+    background: rgba(34,27,21,0.88); backdrop-filter: blur(8px);
+    border: 1px solid rgba(255,232,204,0.22); border-radius: 999px;
+    padding: 8px 13px; font-size: 12.5px; font-weight: 800; color: var(--ink);
+    cursor: pointer; min-height: 36px; pointer-events: auto;
+  }
+  .fs-btn.primary { background: linear-gradient(135deg, #F97316, #EA580C); border-color: transparent; color: #fff; }
+  .fs-bottom-bar {
+    display: none; position: fixed; bottom: calc(14px + env(safe-area-inset-bottom)); left: 12px; right: 12px; z-index: 120;
+    justify-content: space-between; align-items: center; gap: 8px; pointer-events: none;
+  }
+  body.cooking-fs .fs-bottom-bar { display: flex; }
+  .fs-bottom-bar .fs-btn { min-height: 46px; padding: 10px 16px; font-size: 13.5px; }
+  .fs-bottom-bar .fs-ing-btn {
+    flex: 1; background: rgba(251,191,36,0.95); color: #1C130D; border-color: transparent;
+    display: flex; align-items: center; justify-content: center; gap: 6px;
+  }
+  .fs-bottom-bar .fs-ing-btn.done { background: rgba(34,197,94,0.25); color: #BBF7D0; border: 1px solid rgba(34,197,94,0.45); }
+  body.cooking-fs .hud-overlay { display: none; }
+  .fs-hud-mini { font-size: 11px; color: var(--muted); text-align: center; pointer-events: none; }
+
 </style>
 </head>
 <body>
@@ -144,8 +201,23 @@
           <span class="badge flame mono" id="timer-badge">대기 · 00:00</span>
         </div>
 
-        <div class="wok-stage">
+        <div class="wok-stage" id="wok-stage">
           <canvas id="wok-canvas" width="640" height="400"></canvas>
+          <div class="fs-top-bar">
+            <div class="fs-group">
+              <span class="fs-chip mono" id="fs-timer">00:00</span>
+              <span class="fs-chip mono" id="fs-hz">0.0 Hz</span>
+              <span class="fs-chip mono" id="fs-gather">대기</span>
+              <span class="fs-chip mono" id="fs-spill">흘림 0</span>
+            </div>
+            <div class="fs-group">
+              <button type="button" class="fs-btn" id="fs-btn-shrink" title="축소">축소</button>
+            </div>
+          </div>
+          <div class="fs-bottom-bar">
+            <button type="button" class="fs-btn fs-ing-btn" id="fs-btn-ing">재료 넣기</button>
+            <button type="button" class="fs-btn primary" id="fs-btn-finish">접시에 담기</button>
+          </div>
           <div class="hud-overlay">
             <span class="hud-chip mono" id="hud-hz">0.0 Hz (목표 2.7~3.0)</span>
             <span class="hud-chip mono" id="hud-phase">위상차 -- rad</span>
@@ -316,6 +388,16 @@
   let wokTilt = -0.1;
   let wokShift = 0;
   let particles = [];
+  let grains = [];     // Persistent physics bodies inside the wok!
+  let spilled = [];    // Grains flying outside the rim!
+  let spillCount = 0;
+  let lastAccPeakVal = 0;
+  let liveTiltRad = 0;
+  let baseBeta = null;
+  let fsManualShrink = false;
+  let gatherStateText = '대기';
+  let spillFlashT = 0;
+  let spillFlashSide = 0;
   let flameBoost = 0;
   let soundOn = true;
   let audioCtx = null;
@@ -397,6 +479,69 @@
     if (particles.length > 140) particles.splice(0, particles.length - 140);
   }
 
+  function spawnWokGrains(ingId, color) {
+    const map = {
+      rice: { count: 52, kind: 'rice', r: 4.5 },
+      egg: { count: 18, kind: 'egg', r: 4.8 },
+      scallion: { count: 16, kind: 'veg', r: 4.2 },
+      ham: { count: 14, kind: 'chunk', r: 5.4 },
+      shrimp: { count: 10, kind: 'chunk', r: 6.2 },
+      seafood: { count: 12, kind: 'chunk', r: 5.8 },
+      finish: { count: 14, kind: 'veg', r: 3.6 },
+      soy: { count: 12, kind: 'drop', r: 3.2 },
+      oil: { count: 10, kind: 'drop', r: 3.4 },
+      garlic: { count: 12, kind: 'veg', r: 3.8 },
+      kimchi: { count: 16, kind: 'chunk', r: 5.2 },
+      pork: { count: 12, kind: 'chunk', r: 5.5 }
+    };
+    const cfg = map[ingId] || { count: 12, kind: 'chunk', r: 4.6 };
+    for (let i = 0; i < cfg.count; i++) {
+      grains.push({
+        x: (Math.random() - 0.5) * 90,
+        y: -18 - Math.random() * 55,
+        vx: (Math.random() - 0.5) * 90,
+        vy: -30 - Math.random() * 60,
+        ang: Math.random() * Math.PI * 2,
+        vang: (Math.random() - 0.5) * 8,
+        r: cfg.r * (0.85 + Math.random() * 0.3),
+        color: color,
+        kind: cfg.kind,
+        ingId: ingId,
+        air: true
+      });
+    }
+    if (ingId === 'egg') {
+      grains.forEach(g => { if (g.kind === 'rice' && Math.random() < 0.72) g.color = '#FDE047'; });
+    }
+    if (ingId === 'soy') {
+      grains.forEach(g => { if (g.kind === 'rice' && Math.random() < 0.45) g.color = '#EAB308'; });
+    }
+    if (grains.length > 140) grains = grains.slice(grains.length - 140);
+  }
+
+  function updateFsIngButton() {
+    const btn = document.getElementById('fs-btn-ing');
+    if (!btn) return;
+    const stage = STAGES[stageIdx];
+    const next = stage.ingredients[addedIds.length];
+    if (next) {
+      btn.classList.remove('done');
+      btn.textContent = next.icon + ' ' + next.name + ' 넣기';
+    } else {
+      btn.classList.add('done');
+      btn.textContent = '✅ 재료 완료! 신나게 웍질!';
+    }
+  }
+
+  function setFullscreenMode(on) {
+    if (on && !fsManualShrink) {
+      document.body.classList.add('cooking-fs');
+      updateFsIngButton();
+    } else {
+      document.body.classList.remove('cooking-fs');
+    }
+  }
+
   function triggerToss(srcPhase = null) {
     if (!running) {
       toast('먼저 조리 시작 버튼을 눌러주세요!');
@@ -438,12 +583,28 @@
     burn = clamp(burn - (inSweet ? 1.8 : 0.6), 0, 100);
     heat = clamp(heat + 1.2, 40, 100);
 
-    // Visual rice/ingredient toss
-    const colors = addedIds.includes('egg') ? ['#FDE047', '#FFF8DC', '#FACC15'] : ['#FFF8DC', '#F5F5DC'];
-    if (addedIds.includes('scallion') || addedIds.includes('finish')) colors.push('#4ADE80');
-    if (addedIds.includes('ham') || addedIds.includes('shrimp') || addedIds.includes('seafood')) colors.push('#FB7185', '#FB923C');
-    for (let i = 0; i < 12; i++) spawnParticles(1, colors[Math.floor(Math.random() * colors.length)], 'grain');
-    if (inSweet) spawnParticles(4, '#FDBA74', 'spark');
+    // Visual sparks + real grain impulse!
+    if (inSweet) spawnParticles(5, '#FDBA74', 'spark');
+    const power = lastAccPeakVal > 0 ? clamp(lastAccPeakVal / 6.2, 0.75, 2.05) : 1.05;
+    const isWild = power > 1.48 || currentHz > 3.7 || Math.abs(liveTiltRad) > 0.34;
+    grains.forEach(g => {
+      // Edge grains get stronger upward & inward curl during sweet toss,
+      // OR get flung OUT over the rim if shaken too violently or tilted!
+      const edgeFactor = g.x / 105; // -1..1
+      if (isWild && Math.abs(g.x) > 58 && Math.random() < 0.42) {
+        // Launch violently outward over rim!
+        const dir = g.x >= 0 ? 1 : -1;
+        g.vx += dir * (130 + Math.random() * 140) * power;
+        g.vy = -(220 + Math.random() * 120) * power;
+      } else {
+        // Classic Ko & Hu elliptical toss: throw UP and back INWARD toward center!
+        g.vx = g.vx * 0.35 - edgeFactor * (95 + Math.random() * 65) + (Math.random() - 0.5) * 45;
+        g.vy = -(165 + Math.random() * 95) * clamp(power, 0.8, 1.38);
+      }
+      g.vang = (Math.random() - 0.5) * 14;
+      g.air = true;
+    });
+    lastAccPeakVal = 0;
 
     playTossSound('toss');
   }
@@ -455,7 +616,9 @@
     const expected = stage.ingredients[addedIds.length];
     if (expected && expected.id === ing.id) {
       addedIds.push(ing.id);
-      spawnParticles(14, ing.color, 'drop');
+      spawnParticles(12, ing.color, 'drop');
+      spawnWokGrains(ing.id, ing.color);
+      updateFsIngButton();
       if (ing.id === 'soy') {
         wokHei = clamp(wokHei + 14, 0, 100);
         flameBoost = 1.3;
@@ -545,6 +708,7 @@
   function resetCook() {
     running = false;
     tossTimes = []; tossCount = 0; currentHz = 0; hzSamples = []; phaseSamples = []; phaseEst = null;
+    grains = []; spilled = []; spillCount = 0; lastAccPeakVal = 0; fsManualShrink = false;
     addedIds = []; wrongCount = 0; wokHei = 0; fluff = 0; heat = 62; burn = 0;
     activePhase = -1; particles = []; wokAnimT = 0;
     document.getElementById('btn-toss').disabled = true;
@@ -561,7 +725,8 @@
     document.getElementById('btn-toss').disabled = false;
     document.getElementById('btn-finish').disabled = false;
     document.getElementById('btn-start').textContent = '처음부터 다시';
-    toast('조리 시작! 재료 넣고 2.7~3.0Hz로 웍질하세요!');
+    setFullscreenMode(true);
+    toast('조리 시작! 아래 버튼으로 재료를 넣고 폰을 흔들어 보세요!');
     ensureAudio();
   }
 
@@ -569,6 +734,7 @@
     if (!running) return;
     running = false;
     document.getElementById('btn-toss').disabled = true;
+    setFullscreenMode(false);
     document.getElementById('btn-finish').disabled = true;
     const st = STAGES[stageIdx];
 
@@ -695,6 +861,9 @@
     const beta = e.beta;
     const dBeta = Math.abs(beta - prevBeta);
     if (dBeta > 6.5) lastTiltPeakTime = performance.now();
+    if (baseBeta === null) baseBeta = beta;
+    const relBeta = clamp(beta - baseBeta, -45, 45);
+    liveTiltRad = (relBeta * Math.PI) / 180 * 0.72;
     prevBeta = beta;
     lastBeta = beta;
   }
@@ -715,7 +884,9 @@
     document.getElementById('sensor-raw').textContent = `a=${g.toFixed(2)}g · β=${Math.round(lastBeta)}° · ${useLin ? 'LIN' : 'GRV'}`;
 
     const now = performance.now();
+    if (running && smoothAcc > motionThreshold) lastAccPeakVal = Math.max(lastAccPeakVal, smoothAcc);
     if (running && smoothAcc > motionThreshold && prevSmoothAcc <= motionThreshold && now - lastMotionToss > 180) {
+      lastAccPeakVal = Math.max(lastAccPeakVal, smoothAcc);
       lastMotionToss = now;
       lastAccPeakTime = now;
       const dtSec = Math.abs(lastAccPeakTime - lastTiltPeakTime) / 1000;
@@ -727,23 +898,36 @@
     prevSmoothAcc = smoothAcc;
   }
 
-  // Side-View Wok Canvas Renderer
+  // Side-View Wok Canvas Renderer (Fullscreen-Responsive + Reactive Grain Physics)
   function drawWok(now) {
     const canvas = document.getElementById('wok-canvas');
     const ctx = canvas.getContext('2d');
-    const W = canvas.width, H = canvas.height;
+    const isFS = document.body.classList.contains('cooking-fs');
+    const rect = canvas.parentElement.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const targetW = Math.max(300, Math.round(rect.width * dpr));
+    const targetH = Math.max(200, Math.round(rect.height * dpr));
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+      canvas.width = targetW;
+      canvas.height = targetH;
+    }
+    const W = targetW / dpr;
+    const H = targetH / dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
     const dt = lastFrameMs ? Math.min(0.05, (now - lastFrameMs) / 1000) : 0.016;
     lastFrameMs = now;
 
     if (running) {
       const elapsed = (now - startMs) / 1000;
       const m = Math.floor(elapsed / 60), s = Math.floor(elapsed % 60);
-      document.getElementById('timer-badge').textContent = `조리 중 · ${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+      const tStr = `${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+      document.getElementById('timer-badge').textContent = `조리 중 · ${tStr}`;
+      const fsTimer = document.getElementById('fs-timer');
+      if (fsTimer) fsTimer.textContent = tStr;
       const st = STAGES[stageIdx];
-      // Decay Hz if idle
       const idleSec = tossTimes.length ? (now - tossTimes[tossTimes.length - 1]) / 1000 : elapsed;
       if (idleSec > 1.2) currentHz = Math.max(0, currentHz - dt * 1.4);
-      // Burning if stationary with ingredients
       if (addedIds.length > 0 && idleSec > 1.1) {
         burn = clamp(burn + dt * 6.5 * st.burnRate * (heat / 70), 0, 100);
       }
@@ -752,50 +936,174 @@
 
     if (wokAnimT > 0) {
       wokAnimT = Math.max(0, wokAnimT - dt * 3.1);
-      const p = 1 - wokAnimT; // 0..1 cycle
+      const p = 1 - wokAnimT;
       activePhase = Math.min(3, Math.floor(p * 4));
-      // 4-phase Ko & Hu elliptical seesaw kinematics
       const ang = p * Math.PI * 2;
-      wokShift = Math.sin(ang) * 28;
-      wokTilt = -0.06 + Math.sin(ang - 1.0) * 0.24;
+      wokShift = Math.sin(ang) * 32;
+      wokTilt = liveTiltRad * 0.55 - 0.04 + Math.sin(ang - 1.0) * 0.28;
     } else {
       activePhase = -1;
       wokShift *= 0.85;
-      wokTilt = wokTilt * 0.85 - 0.06 * 0.15;
+      wokTilt = wokTilt * 0.82 + (liveTiltRad * 0.65 - 0.03) * 0.18;
     }
     flameBoost = Math.max(0, flameBoost - dt * 2.2);
+    spillFlashT = Math.max(0, spillFlashT - dt * 1.8);
+
+    // Update persistent grain physics in wok-local coordinates!
+    // Bowl curve: bottom at y=28, rim at x=+-108, y=-18
+    const bowlHalfW = 108;
+    const bowlFloor = (x) => 28 - (x * x) / 252; // parabola matching arc
+    let sumAbsX = 0;
+    const remain = [];
+    const cosT = Math.cos(wokTilt), sinT = Math.sin(wokTilt);
+    const tiltAccelX = sinT * 560; // rolling force from live wok tilt!
+    const gravityY = 640;
+
+    for (let i = 0; i < grains.length; i++) {
+      const g = grains[i];
+      g.vx += tiltAccelX * dt;
+      g.vy += gravityY * dt;
+      g.x += g.vx * dt;
+      g.y += g.vy * dt;
+      g.ang += g.vang * dt;
+
+      // Check rim overflow -> SPILL OUT!
+      if (g.y < -12 && Math.abs(g.x) > bowlHalfW + 2) {
+        const side = g.x >= 0 ? 1 : -1;
+        spilled.push({
+          wx: wokShift + g.x * cosT - g.y * sinT,
+          wy: g.x * sinT + g.y * cosT,
+          vx: (g.vx + side * 80) * 0.9,
+          vy: g.vy - 40,
+          r: g.r,
+          color: g.color,
+          kind: g.kind,
+          ang: g.ang,
+          life: 1.4
+        });
+        spillCount++;
+        spillFlashT = 1.0;
+        spillFlashSide = side;
+        if (navigator.vibrate && spillCount % 3 === 1) try { navigator.vibrate(15); } catch {}
+        continue;
+      }
+
+      // Check curved bowl collision
+      const fy = bowlFloor(clamp(g.x, -bowlHalfW, bowlHalfW));
+      if (Math.abs(g.x) <= bowlHalfW + 4 && g.y > fy - g.r) {
+        g.y = fy - g.r;
+        // Normal slope pushes grains INWARD toward bottom center!
+        const slope = (-2 * g.x) / 252;
+        if (g.vy > 60) {
+          g.vy = -g.vy * 0.24;
+          g.vx += slope * 95;
+        } else {
+          g.vy = 0;
+          g.vx += slope * 380 * dt; // natural bowl centering
+          g.vx *= 0.89;
+          g.vang *= 0.85;
+          g.air = false;
+        }
+      }
+
+      // Soft rim wall friction unless moving fast enough to spill out
+      if (g.y >= -12 && Math.abs(g.x) > bowlHalfW - g.r) {
+        const side = g.x >= 0 ? 1 : -1;
+        if (Math.abs(g.vx) < 155) {
+          g.x = side * (bowlHalfW - g.r);
+          g.vx = -g.vx * 0.35;
+        }
+      }
+
+      sumAbsX += Math.abs(g.x);
+      remain.push(g);
+    }
+    grains = remain;
+
+    // Update spilled grains outside wok
+    spilled.forEach(sp => {
+      sp.wx += sp.vx * dt;
+      sp.wy += sp.vy * dt;
+      sp.vy += 680 * dt;
+      sp.ang += 5 * dt;
+      sp.life -= dt * 0.72;
+    });
+    spilled = spilled.filter(sp => sp.life > 0 && sp.wy < 220);
+
+    // Compute gathering indicator
+    if (grains.length === 0) {
+      gatherStateText = '재료 투입 대기';
+    } else {
+      const avgSpread = sumAbsX / grains.length;
+      if (Math.abs(wokTilt) > 0.34) gatherStateText = '⚠️ 기울기 과다';
+      else if (avgSpread < 38) gatherStateText = '● 안으로 모임';
+      else if (avgSpread > 64) gatherStateText = '↔ 넓게 펼침';
+      else gatherStateText = '○ 고르게 섞임';
+    }
+
+    const fsHz = document.getElementById('fs-hz');
+    const fsGather = document.getElementById('fs-gather');
+    const fsSpill = document.getElementById('fs-spill');
+    if (fsHz) fsHz.textContent = `${currentHz.toFixed(1)} Hz`;
+    if (fsGather) {
+      fsGather.textContent = gatherStateText;
+      fsGather.className = 'fs-chip mono ' + (gatherStateText.includes('모임') ? 'ok' : gatherStateText.includes('과다') ? 'warn' : '');
+    }
+    if (fsSpill) {
+      fsSpill.textContent = `흘림 ${spillCount}`;
+      fsSpill.className = 'fs-chip mono ' + (spillCount >= 8 ? 'warn' : '');
+    }
 
     ctx.clearRect(0, 0, W, H);
 
-    // Stove burner rim (fulcrum!)
-    ctx.fillStyle = '#332924';
-    ctx.fillRect(140, 292, 240, 18);
-    ctx.fillStyle = '#57463C';
-    ctx.fillRect(130, 286, 260, 8);
+    // Scale wok to fill screen dramatically in fullscreen mode!
+    const scale = isFS ? Math.min(W / 320, H / 410) : Math.min(W / 540, H / 320);
+    const cx = W * 0.5;
+    const cy = isFS ? H * 0.62 : H * 0.76;
 
-    // Gas Flames (boosted on toss / soy sauce)
-    const flameH = 26 + flameBoost * 42 + Math.sin(now * 0.025) * 6 + (heat - 50) * 0.3;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(scale, scale);
+
+    // Stove burner rim
+    ctx.fillStyle = '#332924';
+    ctx.fillRect(-120, 26, 240, 18);
+    ctx.fillStyle = '#57463C';
+    ctx.fillRect(-130, 20, 260, 8);
+
+    // Gas flames
+    const flameH = 26 + flameBoost * 46 + Math.sin(now * 0.025) * 6 + (heat - 50) * 0.32;
     for (let i = 0; i < 7; i++) {
-      const fx = 185 + i * 25 + Math.sin(now * 0.02 + i) * 4;
-      const g = ctx.createLinearGradient(fx, 292, fx, 292 - flameH);
+      const fx = -75 + i * 25 + Math.sin(now * 0.02 + i) * 4;
+      const g = ctx.createLinearGradient(fx, 26, fx, 26 - flameH);
       g.addColorStop(0, '#38BDF8');
       g.addColorStop(0.45, '#F97316');
       g.addColorStop(1, 'rgba(251,191,36,0)');
       ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.moveTo(fx - 12, 292);
-      ctx.quadraticCurveTo(fx, 292 - flameH * 1.15, fx + 12, 292);
+      ctx.moveTo(fx - 12, 26);
+      ctx.quadraticCurveTo(fx, 26 - flameH * 1.15, fx + 12, 26);
       ctx.closePath(); ctx.fill();
     }
 
-    // Wok body + Handle (tilting around stove rim fulcrum)
+    // Wok body + handle + persistent grains inside wok-local space
     ctx.save();
-    ctx.translate(260 + wokShift, 268);
+    ctx.translate(wokShift, 0);
     ctx.rotate(wokTilt);
-    // Iron bowl
+
+    // Subtle interior glow ring when gathered nicely
+    if (gatherStateText.includes('모임') && grains.length > 0) {
+      ctx.strokeStyle = 'rgba(34,197,94,0.35)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.ellipse(0, 14, 46, 12, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Back iron bowl fill
     ctx.fillStyle = '#1E1B18';
-    ctx.strokeStyle = '#78716C';
-    ctx.lineWidth = 4;
+    ctx.strokeStyle = '#8C8279';
+    ctx.lineWidth = 4.5;
     ctx.beginPath();
     ctx.arc(0, -68, 128, Math.PI * 0.14, Math.PI * 0.86);
     ctx.stroke();
@@ -804,23 +1112,73 @@
     ctx.arc(0, -68, 124, Math.PI * 0.15, Math.PI * 0.85);
     ctx.lineTo(-108, -12);
     ctx.closePath(); ctx.fill();
-    // Base rice mound inside wok
-    if (addedIds.includes('rice') || addedIds.includes('egg')) {
-      ctx.fillStyle = addedIds.includes('egg') ? '#FDE047' : '#FFF7ED';
-      ctx.beginPath();
-      ctx.ellipse(0, 12, 76, 18, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
+
+    // Rim lip highlights (shows left/right edge clearly for spilling!)
+    ctx.fillStyle = '#A8A29E';
+    ctx.beginPath();
+    ctx.arc(-112, -16, 4.5, 0, Math.PI * 2);
+    ctx.arc(112, -16, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+
     // Wooden handle extending right
     ctx.fillStyle = '#78350F';
     ctx.strokeStyle = '#A16207';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.roundRect(114, -22, 138, 18, 8);
+    ctx.roundRect(114, -22, 128, 18, 8);
     ctx.fill(); ctx.stroke();
-    ctx.restore();
 
-    // Airborne particles (projectile gravity!)
+    // Draw reactive grains inside the wok!
+    for (let i = 0; i < grains.length; i++) {
+      const g = grains[i];
+      ctx.save();
+      ctx.translate(g.x, g.y);
+      ctx.rotate(g.ang);
+      ctx.fillStyle = g.color;
+      if (g.kind === 'rice') {
+        ctx.beginPath();
+        ctx.ellipse(0, 0, g.r * 1.15, g.r * 0.58, 0, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (g.kind === 'chunk') {
+        ctx.beginPath();
+        ctx.roundRect(-g.r * 0.85, -g.r * 0.65, g.r * 1.7, g.r * 1.3, 2);
+        ctx.fill();
+      } else if (g.kind === 'veg') {
+        ctx.fillRect(-g.r * 0.9, -g.r * 0.45, g.r * 1.8, g.r * 0.9);
+      } else {
+        ctx.beginPath();
+        ctx.arc(0, 0, g.r * 0.85, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+    ctx.restore(); // end wok-local transform
+
+    // Draw spilled grains flying outside the wok!
+    spilled.forEach(sp => {
+      ctx.save();
+      ctx.globalAlpha = clamp(sp.life, 0, 1);
+      ctx.translate(sp.wx, sp.wy);
+      ctx.rotate(sp.ang);
+      ctx.fillStyle = sp.color;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, sp.r, sp.r * 0.65, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    });
+    ctx.globalAlpha = 1;
+
+    // Spill flash label at rim
+    if (spillFlashT > 0.05) {
+      ctx.globalAlpha = spillFlashT;
+      ctx.fillStyle = '#FCA5A5';
+      ctx.font = 'bold 14px Pretendard, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('흘림!', spillFlashSide * 135, -38 - (1 - spillFlashT) * 20);
+      ctx.globalAlpha = 1;
+    }
+
+    // Spark particles (offset into wok space)
     particles.forEach(pt => {
       pt.x += pt.vx * dt;
       pt.y += pt.vy * dt;
@@ -829,15 +1187,20 @@
       ctx.globalAlpha = clamp(pt.life, 0, 1);
       ctx.fillStyle = pt.color;
       ctx.beginPath();
-      ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2);
+      ctx.arc(pt.x - 260, pt.y - 268, pt.r, 0, Math.PI * 2);
       ctx.fill();
     });
     ctx.globalAlpha = 1;
     particles = particles.filter(p => p.life > 0 && p.y < 320);
 
+    // Fulcrum indicator dot (in wok-centered coords)
+    ctx.restore();
+    if (false) {
     // Fulcrum indicator dot
     ctx.fillStyle = 'rgba(20,184,166,0.9)';
     ctx.beginPath(); ctx.arc(260, 286, 4.5, 0, Math.PI * 2); ctx.fill();
+    }
+
     ctx.fillStyle = 'rgba(255,255,255,0.65)';
     ctx.font = 'bold 11px Pretendard, sans-serif';
     ctx.fillText('화덕 받침점', 228, 326);
@@ -913,6 +1276,17 @@
   document.getElementById('btn-toss').addEventListener('click', () => triggerToss());
   document.getElementById('btn-sensor').addEventListener('click', toggleSensor);
   document.getElementById('btn-finish').addEventListener('click', finishCook);
+  document.getElementById('fs-btn-finish').addEventListener('click', finishCook);
+  document.getElementById('fs-btn-shrink').addEventListener('click', () => {
+    fsManualShrink = true;
+    document.body.classList.remove('cooking-fs');
+  });
+  document.getElementById('fs-btn-ing').addEventListener('click', () => {
+    const stage = STAGES[stageIdx];
+    const next = stage.ingredients[addedIds.length];
+    if (next) addIngredient(next);
+    else toast('모든 재료 투입 완료! 이제 신나게 웍질하세요!');
+  });
   document.getElementById('btn-sound').addEventListener('click', () => {
     soundOn = !soundOn;
     document.getElementById('btn-sound').textContent = soundOn ? '🔊 소리 켜짐' : '🔇 소리 꺼짐';
