@@ -1,0 +1,18 @@
+{
+  "name": "볶음밥챔피언",
+  "short_name": "볶음밥챔피언",
+  "description": "스마트폰 모션 센서로 즐기는 중화 볶음밥 웍질 시뮬레이터",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#17120E",
+  "theme_color": "#17120E",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

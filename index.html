@@ -1,0 +1,928 @@
+<!doctype html>
+<html lang="ko" data-wide>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>볶음밥챔피언</title>
+<meta name="theme-color" content="#17120E">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" type="image/svg+xml" href="./icon.svg">
+<style>
+  :root {
+    --bg: #17120E;
+    --surface: #221B15;
+    --surface-2: #2E241C;
+    --ink: #FFF7EE;
+    --muted: #B9A795;
+    --line: rgba(255, 232, 204, 0.12);
+    --flame: #F97316;
+    --gold: #FBBF24;
+    --teal: #14B8A6;
+    --danger: #EF4444;
+    --ok: #22C55E;
+    --radius: 16px;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--ink); font-family: Pretendard, -apple-system, BlinkMacSystemFont, sans-serif; }
+  body { min-height: 100vh; padding: 14px 14px calc(28px + env(safe-area-inset-bottom)); }
+  .wrap { max-width: 960px; margin: 0 auto; }
+  .mono { font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace; }
+
+  .top { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; }
+  .brand h1 { margin: 0; font-size: 21px; font-weight: 800; letter-spacing: -0.02em; }
+  .brand .sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .pill { font-size: 11.5px; font-weight: 700; padding: 6px 10px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line); white-space: nowrap; }
+
+  .stage-strip { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 12px; scrollbar-width: none; min-width: 0; }
+  .stage-strip::-webkit-scrollbar { display: none; }
+  .stage-btn { flex: 0 0 auto; min-width: 146px; text-align: left; border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 12px; padding: 9px 11px; cursor: pointer; }
+  .stage-btn.active { border-color: var(--flame); background: linear-gradient(180deg, rgba(249,115,22,0.18), rgba(249,115,22,0.06)); }
+  .stage-btn .st-top { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--muted); margin-bottom: 3px; }
+  .stage-btn .st-name { font-size: 13px; font-weight: 800; }
+
+  .grid { display: grid; grid-template-columns: 1fr; gap: 12px; }
+  @media (min-width: 780px) { .grid { grid-template-columns: 1.25fr 1fr; align-items: start; } }
+
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; }
+  .card + .card { margin-top: 12px; }
+  .card-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .card-title { margin: 0; font-size: 14.5px; font-weight: 800; }
+  .badge { font-size: 11px; font-weight: 700; padding: 4px 8px; border-radius: 999px; background: var(--surface-2); color: var(--muted); }
+  .badge.gold { background: rgba(251,191,36,0.18); color: var(--gold); }
+  .badge.flame { background: rgba(249,115,22,0.2); color: #FDBA74; }
+  .badge.teal { background: rgba(20,184,166,0.18); color: #5EEAD4; }
+  .badge.ok { background: rgba(34,197,94,0.18); color: #86EFAC; }
+  .badge.danger { background: rgba(239,68,68,0.2); color: #FCA5A5; }
+
+  .wok-stage { position: relative; border-radius: 14px; overflow: hidden; border: 1px solid var(--line); background: radial-gradient(circle at 50% 88%, #4C1D0D 0%, #1C130D 62%, #110C09 100%); }
+  #wok-canvas { display: block; width: 100%; height: auto; aspect-ratio: 16 / 10; touch-action: none; }
+  .hud-overlay { position: absolute; top: 8px; left: 10px; right: 10px; display: flex; justify-content: space-between; align-items: center; pointer-events: none; gap: 6px; }
+  .hud-chip { font-size: 11px; font-weight: 800; padding: 4px 8px; border-radius: 8px; background: rgba(17,12,9,0.72); border: 1px solid rgba(255,255,255,0.12); }
+
+  .phase-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 10px; }
+  .phase-box { text-align: center; padding: 7px 4px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--line); font-size: 11px; color: var(--muted); transition: transform .12s, border-color .12s, background .12s; }
+  .phase-box strong { display: block; font-size: 12px; color: var(--ink); margin-bottom: 1px; }
+  .phase-box.active { border-color: var(--gold); background: rgba(251,191,36,0.16); transform: translateY(-2px); }
+
+  .gauges { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+  .g-item { background: var(--surface-2); border-radius: 10px; padding: 8px 10px; border: 1px solid var(--line); }
+  .g-top { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-bottom: 4px; font-weight: 700; }
+  .g-bar { height: 7px; border-radius: 999px; background: rgba(255,255,255,0.08); overflow: hidden; }
+  .g-fill { height: 100%; border-radius: 999px; transition: width .1s linear; }
+
+  .controls-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+  .btn { min-height: 46px; border: 1px solid var(--line); background: var(--surface-2); color: var(--ink); border-radius: 12px; font-size: 13.5px; font-weight: 800; cursor: pointer; padding: 0 12px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; transition: transform .08s, opacity .12s; }
+  .btn:active { transform: scale(0.97); }
+  .btn.primary { background: linear-gradient(135deg, #F97316, #EA580C); border-color: transparent; color: #fff; }
+  .btn.toss { background: linear-gradient(135deg, #FBBF24, #D97706); border-color: transparent; color: #1C130D; font-size: 15px; min-height: 54px; grid-column: 1 / -1; }
+  .btn.teal { background: rgba(20,184,166,0.2); border-color: rgba(20,184,166,0.45); color: #5EEAD4; }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+  .ing-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  @media (min-width: 420px) { .ing-grid { grid-template-columns: repeat(3, 1fr); } }
+  .ing-btn { min-height: 58px; border: 1px solid var(--line); background: var(--surface-2); color: var(--ink); border-radius: 12px; padding: 8px 6px; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; text-align: center; position: relative; transition: transform .08s, border-color .15s, background .15s; }
+  .ing-btn:active { transform: scale(0.95); }
+  .ing-btn .ico { font-size: 19px; line-height: 1.1; }
+  .ing-btn .nm { font-size: 12px; font-weight: 800; }
+  .ing-btn .tip { font-size: 10px; color: var(--muted); }
+  .ing-btn.next-hint { border-color: rgba(251,191,36,0.65); box-shadow: 0 0 0 1px rgba(251,191,36,0.22) inset; }
+  .ing-btn.done { opacity: 0.42; border-color: rgba(34,197,94,0.45); background: rgba(34,197,94,0.08); }
+  .ing-btn.wrong { border-color: var(--danger); background: rgba(239,68,68,0.18); animation: shake .24s; }
+  .step-tag { position: absolute; top: 4px; left: 5px; font-size: 9.5px; font-weight: 800; padding: 1px 5px; border-radius: 6px; background: rgba(34,197,94,0.28); color: #86EFAC; }
+  @keyframes shake { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-4px)} 75%{transform:translateX(4px)} }
+
+  .physics-box { background: rgba(255,255,255,0.04); border-left: 3px solid var(--teal); padding: 9px 11px; border-radius: 0 10px 10px 0; font-size: 12px; color: var(--muted); line-height: 1.48; }
+  .physics-box strong { color: var(--ink); display: block; margin-bottom: 3px; font-size: 12.5px; }
+
+  .order-log { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+  .order-chip { font-size: 11px; padding: 3px 7px; border-radius: 8px; background: var(--surface-2); border: 1px solid var(--line); }
+
+  .score-hero { display: flex; justify-content: space-between; align-items: center; gap: 12px; background: var(--surface-2); padding: 14px; border-radius: 14px; margin-bottom: 10px; border: 1px solid var(--line); }
+  .score-num { font-size: 36px; font-weight: 900; line-height: 1; }
+  .score-num small { font-size: 14px; color: var(--muted); font-weight: 700; }
+  .grade { width: 56px; height: 56px; border-radius: 14px; display: flex; align-items: center; justify-content: center; font-size: 28px; font-weight: 900; background: var(--flame); color: #fff; }
+  .grade.s { background: linear-gradient(135deg, #FBBF24, #F97316); color: #1C130D; }
+  .grade.a { background: var(--teal); color: #062825; }
+  .grade.b { background: #3B82F6; }
+  .grade.c { background: #78716C; }
+  .grade.d { background: var(--danger); }
+
+  .sb-list { display: grid; gap: 7px; }
+  .sb-row { display: grid; grid-template-columns: 92px 1fr 48px; align-items: center; gap: 8px; font-size: 12px; }
+  .fb-list { display: grid; gap: 6px; margin-top: 10px; }
+  .fb-item { font-size: 12px; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); border-left: 3px solid var(--teal); line-height: 1.4; }
+  .fb-item.warn { border-left-color: var(--danger); }
+
+  .sensor-status { font-size: 11.5px; color: var(--muted); margin-top: 6px; display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .sensor-tune { margin-top: 8px; display: flex; align-items: center; gap: 10px; font-size: 11.5px; color: var(--muted); }
+  .sensor-tune input[type="range"] { flex: 1; accent-color: var(--teal); min-height: 28px; }
+  .hidden { display: none !important; }
+  .toast { position: fixed; left: 50%; bottom: calc(22px + env(safe-area-inset-bottom)); transform: translateX(-50%) translateY(16px); opacity: 0; background: #FFF7EE; color: #1C130D; font-size: 12.5px; font-weight: 800; padding: 9px 14px; border-radius: 999px; pointer-events: none; transition: opacity .18s, transform .18s; z-index: 40; white-space: nowrap; }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <h1>🍳 볶음밥챔피언</h1>
+      <div class="sub">스마트폰=팬 손잡이 · 2.7~3.0Hz 웍질 물리 · 재료 순서 터치</div>
+    </div>
+    <div class="pill mono" id="clear-pill">0 / 3 클리어</div>
+  </header>
+
+  <div class="stage-strip" id="stage-strip"></div>
+
+  <div class="grid">
+    <!-- Left: Wok Physics Stage & Motion -->
+    <div>
+      <section class="card">
+        <div class="card-head">
+          <h2 class="card-title" id="stage-title">황금 계란볶음밥</h2>
+          <span class="badge flame mono" id="timer-badge">대기 · 00:00</span>
+        </div>
+
+        <div class="wok-stage">
+          <canvas id="wok-canvas" width="640" height="400"></canvas>
+          <div class="hud-overlay">
+            <span class="hud-chip mono" id="hud-hz">0.0 Hz (목표 2.7~3.0)</span>
+            <span class="hud-chip mono" id="hud-phase">위상차 -- rad</span>
+            <span class="hud-chip mono" id="hud-toss">0회</span>
+          </div>
+        </div>
+
+        <div class="phase-strip" id="phase-strip">
+          <div class="phase-box" data-ph="0"><strong>1. 밀기</strong>앞으로 슬라이드</div>
+          <div class="phase-box" data-ph="1"><strong>2. 띄우기</strong>앞끝 flick up</div>
+          <div class="phase-box" data-ph="2"><strong>3. 당기기</strong>몸쪽으로 회수</div>
+          <div class="phase-box" data-ph="3"><strong>4. 받기</strong>중앙 착지·냉각</div>
+        </div>
+
+        <div class="gauges">
+          <div class="g-item">
+            <div class="g-top"><span>🔥 불향 (Wok Hei)</span><span class="mono" id="v-hei">0%</span></div>
+            <div class="g-bar"><div class="g-fill" id="bar-hei" style="width:0%;background:linear-gradient(90deg,#F97316,#FBBF24);"></div></div>
+          </div>
+          <div class="g-item">
+            <div class="g-top"><span>🍚 고슬고슬</span><span class="mono" id="v-fluff">0%</span></div>
+            <div class="g-bar"><div class="g-fill" id="bar-fluff" style="width:0%;background:linear-gradient(90deg,#14B8A6,#5EEAD4);"></div></div>
+          </div>
+          <div class="g-item">
+            <div class="g-top"><span>🌡️ 팬 열기</span><span class="mono" id="v-heat">62%</span></div>
+            <div class="g-bar"><div class="g-fill" id="bar-heat" style="width:62%;background:linear-gradient(90deg,#F59E0B,#EF4444);"></div></div>
+          </div>
+          <div class="g-item">
+            <div class="g-top"><span>⚠️ 탐 위험</span><span class="mono" id="v-burn">0%</span></div>
+            <div class="g-bar"><div class="g-fill" id="bar-burn" style="width:0%;background:linear-gradient(90deg,#F59E0B,#DC2626);"></div></div>
+          </div>
+        </div>
+
+        <div class="controls-row">
+          <button type="button" class="btn primary" id="btn-start">조리 시작 (팬 달구기)</button>
+          <button type="button" class="btn teal" id="btn-sensor">📱 모션 센서 켜기</button>
+          <button type="button" class="btn toss" id="btn-toss" disabled>🥢 웍질! (터치 / 스와이프 / 폰 흔들기)</button>
+          <button type="button" class="btn" id="btn-finish" disabled>접시에 담기 &amp; 채점 →</button>
+          <button type="button" class="btn" id="btn-sound">🔊 소리 켜짐</button>
+        </div>
+        <div class="sensor-status">
+          <span id="sensor-state">크롬(HTTPS)에서 [모션 센서 켜기]를 누르면 실제 흔들기가 작동해요</span>
+          <span class="mono" id="sensor-raw">a=0.0g · β=0°</span>
+        </div>
+        <div class="sensor-tune">
+          <span>감도</span>
+          <input type="range" id="motion-thresh" min="2.0" max="11.0" step="0.5" value="4.8">
+          <span class="mono" id="motion-thresh-val">4.8</span>
+        </div>
+      </section>
+
+      <section class="card" id="result-card">
+        <div class="card-head">
+          <h2 class="card-title">채점 결과</h2>
+          <span class="badge mono" id="best-badge">최고 -점</span>
+        </div>
+        <div class="score-hero">
+          <div>
+            <div style="font-size:11.5px;color:var(--muted);font-weight:700;">챔피언 심사 점수</div>
+            <div class="score-num mono" id="score-num">--<small> / 100</small></div>
+          </div>
+          <div class="grade mono" id="grade-box">-</div>
+        </div>
+        <div class="sb-list" id="sb-list"></div>
+        <div class="fb-list" id="fb-list"></div>
+      </section>
+    </div>
+
+    <!-- Right: Ingredients & Master Guide -->
+    <div>
+      <section class="card">
+        <div class="card-head">
+          <h2 class="card-title">재료 순서대로 터치 투입</h2>
+          <span class="badge gold mono" id="ing-progress">0 / 7</span>
+        </div>
+        <div class="ing-grid" id="ing-grid"></div>
+        <div class="order-log" id="order-log"></div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2 class="card-title">유튜브 고수 &amp; 물리학 분석 포인트</h2>
+          <span class="badge teal">Ko &amp; Hu 2020</span>
+        </div>
+        <div class="physics-box" style="margin-bottom:8px;">
+          <strong>1) 왜 1초에 3번(2.7~3.0Hz)인가?</strong>
+          1,200°C 화덕에서 밥알이 공중에 <strong>약 0.22초</strong> 떠 있다 떨어질 때 다음 웍질로 받아내야 타지 않고 불향(Wok Hei)이 입혀집니다. 1인분이든 3인분이든 낙하 시간이 같아 주기는 거의 0.33초로 일정합니다.
+        </div>
+        <div class="physics-box" style="margin-bottom:8px;border-left-color:var(--flame);">
+          <strong>2) 밀고 기울이는 위상차 (ϕ ≈ 1.0 rad)</strong>
+          앞뒤 이동과 손목 기울이기를 동시에 하면 직선 왕복만 됩니다. 고수들은 화덕 테두리를 받침점 삼아 살짝 시차(약 57°)를 두어 밥알을 <strong>타원 궤적</strong>으로 돌려 섞습니다.
+        </div>
+        <div class="physics-box" style="border-left-color:var(--gold);">
+          <strong>3) 황금 볶음밥 투입 공식</strong>
+          ① 식용유 → ② 대파(파기름) → ③ 계란(반숙 코팅) → ④ 찬밥 → ⑤ 부재료(수분 분리) → ⑥ 간장·굴소스(팬 가장자리!) → ⑦ 후추·참기름·쪽파(잔열 마무리).
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  const STAGES = [
+    {
+      id: 'golden-egg', name: '황금 계란볶음밥', tag: '기본 7단계',
+      desc: '반숙 계란 코팅과 파기름이 핵심인 클래식 황금볶음밥',
+      targetHzMin: 2.3, targetHzMax: 3.3, burnRate: 0.72, targetSec: 45,
+      ingredients: [
+        { id: 'oil', icon: '🫗', name: '식용유', tip: '예열 팬에 넉넉히', color: '#FDE68A' },
+        { id: 'scallion', icon: '🧅', name: '대파(흰부분)', tip: '파기름 향 내기', color: '#86EFAC' },
+        { id: 'egg', icon: '🥚', name: '계란물', tip: '반숙 타이밍!', color: '#FACC15' },
+        { id: 'rice', icon: '🍚', name: '식은 밥', tip: '반숙에 바로 코팅', color: '#FFFDF7' },
+        { id: 'ham', icon: '🍖', name: '햄·야채', tip: '밥 흩어진 뒤 투입', color: '#FB7185' },
+        { id: 'soy', icon: '🥢', name: '간장·굴소스', tip: '팬 가장자리에!', color: '#92400E' },
+        { id: 'finish', icon: '🌿', name: '후추·참기름·쪽파', tip: '잔열 마무리', color: '#22C55E' }
+      ]
+    },
+    {
+      id: 'shrimp-wok', name: '중화 새우볶음밥', tag: '고화력 웍헤이',
+      desc: '센 불이라 웍질이 느려지면 금방 탑니다! 2.7~3.0Hz 리듬 유지!',
+      targetHzMin: 2.6, targetHzMax: 3.2, burnRate: 1.05, targetSec: 50,
+      ingredients: [
+        { id: 'oil', icon: '🫗', name: '식용유', tip: '연기 직전까지', color: '#FDE68A' },
+        { id: 'scallion', icon: '🧄', name: '파·마늘', tip: '향미 오일 베이스', color: '#FEF08A' },
+        { id: 'egg', icon: '🥚', name: '계란물', tip: '재빨리 스크램블', color: '#FACC15' },
+        { id: 'rice', icon: '🍚', name: '고슬밥', tip: '강불에 흩뿌리기', color: '#FFFDF7' },
+        { id: 'shrimp', icon: '🦐', name: '탱글 새우', tip: '과익힘 주의!', color: '#FB923C' },
+        { id: 'soy', icon: '🥢', name: '간장(가장자리)', tip: '태우듯 불향 폭발', color: '#92400E' },
+        { id: 'finish', icon: '🌿', name: '후추·쪽파', tip: '불 끄고 잔열 믹스', color: '#22C55E' }
+      ]
+    },
+    {
+      id: 'samseon-3x', name: '삼선 볶음밥 (3인분)', tag: '챔피언 코스',
+      desc: '무거운 3인분! 그래도 낙하 주기는 같으니 2.7Hz를 놓치지 마세요!',
+      targetHzMin: 2.65, targetHzMax: 3.15, burnRate: 1.22, targetSec: 55,
+      ingredients: [
+        { id: 'oil', icon: '🫗', name: '라드/식용유', tip: '중식 고소한 풍미', color: '#FDE68A' },
+        { id: 'scallion', icon: '🧅', name: '대파·생강', tip: '해물 잡내 제거', color: '#86EFAC' },
+        { id: 'egg', icon: '🥚', name: '계란 3알', tip: '반숙 유지', color: '#FACC15' },
+        { id: 'rice', icon: '🍚', name: '찬밥 3공기', tip: '고루 코팅·분리', color: '#FFFDF7' },
+        { id: 'seafood', icon: '🦑', name: '새우·오징어', tip: '물기 뺀 해물', color: '#FDBA74' },
+        { id: 'soy', icon: '🥢', name: '굴소스·간장', tip: '가장자리 둘러주기', color: '#92400E' },
+        { id: 'finish', icon: '🌿', name: '백후추·참기름', tip: '마지막 웍질 3회', color: '#22C55E' }
+      ]
+    }
+  ];
+
+  let stageIdx = 0;
+  let running = false;
+  let startMs = 0;
+  let lastFrameMs = 0;
+  let tossTimes = [];
+  let tossCount = 0;
+  let currentHz = 0;
+  let hzSamples = [];
+  let phaseEst = null;
+  let phaseSamples = [];
+  let addedIds = [];
+  let wrongCount = 0;
+  let wokHei = 0;
+  let fluff = 0;
+  let heat = 62;
+  let burn = 0;
+  let activePhase = -1;
+  let wokAnimT = 0; // 0..1 of toss cycle
+  let wokTilt = -0.1;
+  let wokShift = 0;
+  let particles = [];
+  let flameBoost = 0;
+  let soundOn = true;
+  let audioCtx = null;
+
+  // Sensor state
+  let sensorEnabled = false;
+  let lastMotionToss = 0;
+  let lastBeta = 0;
+  let lastAccPeakTime = 0;
+  let lastTiltPeakTime = 0;
+  let smoothAcc = 0;
+  let prevSmoothAcc = 0;
+  let prevBeta = 0;
+  let dragStartY = null;
+
+  function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+  function getBest(id) { try { const v = localStorage.getItem('best_friedrice:' + id); return v ? parseInt(v, 10) : null; } catch { return null; } }
+  function setBest(id, sc) { try { const p = getBest(id); if (p === null || sc > p) localStorage.setItem('best_friedrice:' + id, String(sc)); } catch {} }
+  function countClears() { return STAGES.filter(s => (getBest(s.id) || 0) >= 80).length; }
+
+  function toast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg; el.classList.add('show');
+    clearTimeout(toast._t); toast._t = setTimeout(() => el.classList.remove('show'), 1800);
+  }
+
+  function ensureAudio() {
+    if (!soundOn) return null;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    if (!audioCtx) audioCtx = new AC();
+    if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+    return audioCtx;
+  }
+
+  function playTossSound(kind = 'toss') {
+    const ctx = ensureAudio();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    if (kind === 'toss') {
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(160, now);
+      osc.frequency.exponentialRampToValueAtTime(340, now + 0.08);
+      osc.frequency.exponentialRampToValueAtTime(110, now + 0.18);
+      gain.gain.setValueAtTime(0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
+    } else if (kind === 'ing') {
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(460, now);
+      osc.frequency.exponentialRampToValueAtTime(690, now + 0.09);
+      gain.gain.setValueAtTime(0.07, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+    } else {
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(180, now);
+      osc.frequency.linearRampToValueAtTime(120, now + 0.12);
+      gain.gain.setValueAtTime(0.06, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+    }
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.start(now); osc.stop(now + 0.22);
+  }
+
+  function spawnParticles(count, color = '#FFF8DC', kind = 'rice') {
+    for (let i = 0; i < count; i++) {
+      particles.push({
+        x: 245 + (Math.random() - 0.5) * 145,
+        y: 235 + (Math.random() - 0.5) * 20,
+        vx: -28 - Math.random() * 65 + (Math.random() - 0.5) * 40,
+        vy: -180 - Math.random() * 140,
+        r: kind === 'grain' ? 4 : (kind === 'spark' ? 2.5 : 5.5),
+        color,
+        life: 1.0,
+        kind
+      });
+    }
+    if (particles.length > 140) particles.splice(0, particles.length - 140);
+  }
+
+  function triggerToss(srcPhase = null) {
+    if (!running) {
+      toast('먼저 조리 시작 버튼을 눌러주세요!');
+      return;
+    }
+    const now = performance.now();
+    tossTimes.push(now);
+    tossTimes = tossTimes.filter(t => now - t < 2400);
+    tossCount++;
+    wokAnimT = 1.0;
+    flameBoost = 1.0;
+
+    if (tossTimes.length >= 2) {
+      const spanSec = (tossTimes[tossTimes.length - 1] - tossTimes[0]) / 1000;
+      currentHz = clamp((tossTimes.length - 1) / Math.max(0.25, spanSec), 0.3, 6.0);
+      hzSamples.push(currentHz);
+      if (hzSamples.length > 80) hzSamples.shift();
+    } else {
+      currentHz = 1.0;
+    }
+
+    if (srcPhase !== null) {
+      phaseEst = srcPhase;
+      phaseSamples.push(srcPhase);
+      if (phaseSamples.length > 40) phaseSamples.shift();
+    } else {
+      // Touch/tap simulated sweet spot phase close to 1.0 rad
+      const jitter = (Math.random() - 0.5) * 0.28;
+      phaseEst = clamp(1.0 + jitter, 0.2, 2.2);
+      phaseSamples.push(phaseEst);
+      if (phaseSamples.length > 40) phaseSamples.shift();
+    }
+
+    const stage = STAGES[stageIdx];
+    const inSweet = currentHz >= stage.targetHzMin && currentHz <= stage.targetHzMax;
+    const ingFactor = addedIds.length >= 3 ? 1.0 : 0.45;
+    wokHei = clamp(wokHei + (inSweet ? 2.6 : 1.1) * ingFactor + (addedIds.includes('soy') ? 1.4 : 0), 0, 100);
+    fluff = clamp(fluff + (addedIds.includes('rice') ? (inSweet ? 3.2 : 1.5) : 0.6), 0, 100);
+    burn = clamp(burn - (inSweet ? 1.8 : 0.6), 0, 100);
+    heat = clamp(heat + 1.2, 40, 100);
+
+    // Visual rice/ingredient toss
+    const colors = addedIds.includes('egg') ? ['#FDE047', '#FFF8DC', '#FACC15'] : ['#FFF8DC', '#F5F5DC'];
+    if (addedIds.includes('scallion') || addedIds.includes('finish')) colors.push('#4ADE80');
+    if (addedIds.includes('ham') || addedIds.includes('shrimp') || addedIds.includes('seafood')) colors.push('#FB7185', '#FB923C');
+    for (let i = 0; i < 12; i++) spawnParticles(1, colors[Math.floor(Math.random() * colors.length)], 'grain');
+    if (inSweet) spawnParticles(4, '#FDBA74', 'spark');
+
+    playTossSound('toss');
+  }
+
+  function addIngredient(ing) {
+    if (!running) { toast('먼저 조리 시작을 눌러 팬을 달구세요!'); return; }
+    if (addedIds.includes(ing.id)) return;
+    const stage = STAGES[stageIdx];
+    const expected = stage.ingredients[addedIds.length];
+    if (expected && expected.id === ing.id) {
+      addedIds.push(ing.id);
+      spawnParticles(14, ing.color, 'drop');
+      if (ing.id === 'soy') {
+        wokHei = clamp(wokHei + 14, 0, 100);
+        flameBoost = 1.3;
+        toast('치이이익! 팬 가장자리 간장 불향 폭발!');
+      } else if (ing.id === 'egg') {
+        toast('반숙 코팅 찬스! 바로 밥 넣고 웍질하세요!');
+      } else if (ing.id === 'rice') {
+        toast('밥 투입! 2.7~3.0Hz로 고슬고슬하게 띄워보세요!');
+      } else {
+        toast(`${ing.name} 투입 완료!`);
+      }
+      playTossSound('ing');
+      renderIngredients();
+    } else {
+      wrongCount++;
+      burn = clamp(burn + 4, 0, 100);
+      playTossSound('wrong');
+      const btn = document.querySelector(`.ing-btn[data-id="${ing.id}"]`);
+      if (btn) { btn.classList.remove('wrong'); void btn.offsetWidth; btn.classList.add('wrong'); }
+      toast(`순서 주의! 지금은 "${expected.name}" 넣을 타이밍이에요`);
+    }
+  }
+
+  function renderStages() {
+    document.getElementById('clear-pill').textContent = `${countClears()} / ${STAGES.length} 클리어`;
+    document.getElementById('stage-strip').innerHTML = STAGES.map((s, i) => {
+      const b = getBest(s.id);
+      return `<button type="button" class="stage-btn ${i === stageIdx ? 'active' : ''}" data-idx="${i}">
+        <div class="st-top"><span>${s.tag}</span><span class="mono">${b !== null ? b + '점' : '미도전'}</span></div>
+        <div class="st-name">${s.name}</div>
+      </button>`;
+    }).join('');
+    document.querySelectorAll('.stage-btn').forEach(btn => btn.addEventListener('click', () => {
+      if (running) resetCook();
+      stageIdx = Number(btn.dataset.idx);
+      const st = STAGES[stageIdx];
+      document.getElementById('stage-title').textContent = st.name;
+      const best = getBest(st.id);
+      document.getElementById('best-badge').textContent = `최고 ${best !== null ? best + '점' : '-'}`;
+      const threshInput = document.getElementById('motion-thresh');
+  const threshVal = document.getElementById('motion-thresh-val');
+  if (threshInput && threshVal) {
+    threshInput.addEventListener('input', () => {
+      motionThreshold = parseFloat(threshInput.value);
+      threshVal.textContent = motionThreshold.toFixed(1);
+    });
+  }
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    });
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && sensorEnabled && 'wakeLock' in navigator && !wakeLock) {
+      navigator.wakeLock.request('screen').then(l => { wakeLock = l; }).catch(() => {});
+    }
+  });
+
+  renderStages(); renderIngredients();
+    }));
+  }
+
+  function renderIngredients() {
+    const st = STAGES[stageIdx];
+    document.getElementById('ing-progress').textContent = `${addedIds.length} / ${st.ingredients.length}`;
+    document.getElementById('ing-grid').innerHTML = st.ingredients.map((ing, i) => {
+      const done = addedIds.includes(ing.id);
+      const isNext = !done && addedIds.length === i;
+      const stepIdx = addedIds.indexOf(ing.id);
+      return `<button type="button" class="ing-btn ${done ? 'done' : ''} ${isNext ? 'next-hint' : ''}" data-id="${ing.id}">
+        ${done ? `<span class="step-tag">${stepIdx + 1}✓</span>` : ''}
+        <span class="ico">${ing.icon}</span>
+        <span class="nm">${ing.name}</span>
+        <span class="tip">${ing.tip}</span>
+      </button>`;
+    }).join('');
+    document.querySelectorAll('.ing-btn').forEach(btn => btn.addEventListener('click', () => {
+      const ing = st.ingredients.find(x => x.id === btn.dataset.id);
+      if (ing) addIngredient(ing);
+    }));
+    document.getElementById('order-log').innerHTML = addedIds.map((id, i) => {
+      const ing = st.ingredients.find(x => x.id === id);
+      return `<span class="order-chip">${i + 1}. ${ing.icon} ${ing.name}</span>`;
+    }).join('');
+  }
+
+  function resetCook() {
+    running = false;
+    tossTimes = []; tossCount = 0; currentHz = 0; hzSamples = []; phaseSamples = []; phaseEst = null;
+    addedIds = []; wrongCount = 0; wokHei = 0; fluff = 0; heat = 62; burn = 0;
+    activePhase = -1; particles = []; wokAnimT = 0;
+    document.getElementById('btn-toss').disabled = true;
+    document.getElementById('btn-finish').disabled = true;
+    document.getElementById('btn-start').textContent = '조리 시작 (팬 달구기)';
+    document.getElementById('timer-badge').textContent = '대기 · 00:00';
+    renderIngredients();
+  }
+
+  function startCook() {
+    resetCook();
+    running = true;
+    startMs = performance.now();
+    document.getElementById('btn-toss').disabled = false;
+    document.getElementById('btn-finish').disabled = false;
+    document.getElementById('btn-start').textContent = '처음부터 다시';
+    toast('조리 시작! 재료 넣고 2.7~3.0Hz로 웍질하세요!');
+    ensureAudio();
+  }
+
+  function finishCook() {
+    if (!running) return;
+    running = false;
+    document.getElementById('btn-toss').disabled = true;
+    document.getElementById('btn-finish').disabled = true;
+    const st = STAGES[stageIdx];
+
+    // 1. Ingredient order score (30)
+    const orderPts = Math.round(clamp((addedIds.length / st.ingredients.length) * 30 - wrongCount * 4, 0, 30));
+
+    // 2. Frequency rhythm score (25) — optimal 2.7~3.0 Hz
+    const avgHz = hzSamples.length ? hzSamples.reduce((a, b) => a + b, 0) / hzSamples.length : 0;
+    const targetMid = (st.targetHzMin + st.targetHzMax) / 2;
+    let freqPts = 0;
+    if (tossCount >= 6) {
+      freqPts = Math.round(clamp(25 - Math.abs(avgHz - targetMid) * 14, 0, 25));
+    } else {
+      freqPts = Math.round(tossCount * 2.2);
+    }
+
+    // 3. Phase lag score (20) — optimal ~1.0 rad
+    const avgPhase = phaseSamples.length ? phaseSamples.reduce((a, b) => a + b, 0) / phaseSamples.length : 0;
+    const phasePts = tossCount >= 4 ? Math.round(clamp(20 - Math.abs(avgPhase - 1.0) * 18, 4, 20)) : Math.round(tossCount * 2);
+
+    // 4. Wok hei & fluffiness minus burn (25)
+    const cookPts = Math.round(clamp((wokHei * 0.14 + fluff * 0.14) - burn * 0.25, 0, 25));
+
+    const total = Math.round(clamp(orderPts + freqPts + phasePts + cookPts, 5, 100));
+    const grade = total >= 92 ? 'S' : total >= 82 ? 'A' : total >= 70 ? 'B' : total >= 55 ? 'C' : 'D';
+    setBest(st.id, total);
+    renderStages();
+
+    document.getElementById('best-badge').textContent = `최고 ${getBest(st.id)}점`;
+    document.getElementById('score-num').innerHTML = `${total}<small> / 100</small>`;
+    const gb = document.getElementById('grade-box');
+    gb.textContent = grade;
+    gb.className = `grade mono ${grade.toLowerCase()}`;
+
+    const rows = [
+      { label: '재료 순서', v: orderPts, max: 30, color: '#22C55E' },
+      { label: '웍질 리듬(Hz)', v: freqPts, max: 25, color: '#FBBF24' },
+      { label: '궤적 위상차', v: phasePts, max: 20, color: '#14B8A6' },
+      { label: '불향·고슬감', v: cookPts, max: 25, color: '#F97316' }
+    ];
+    document.getElementById('sb-list').innerHTML = rows.map(r => `
+      <div class="sb-row">
+        <span style="font-weight:700;">${r.label}</span>
+        <div class="g-bar"><div class="g-fill" style="width:${(r.v / r.max) * 100}%;background:${r.color};"></div></div>
+        <span class="mono" style="text-align:right;color:var(--muted);">${r.v}/${r.max}</span>
+      </div>`).join('');
+
+    const fb = [];
+    if (total >= 90) fb.push({ kind: 'ok', text: '완벽한 중화 볶음밥! 유튜브 고수급 웍질과 타이밍이에요!' });
+    else if (total >= 80) fb.push({ kind: 'ok', text: '클리어! 2.7~3.0Hz 리듬을 더 오래 유지하면 S등급!' });
+    if (wrongCount > 0) fb.push({ kind: 'warn', text: `재료 순서 실수 ${wrongCount}회: 파기름 → 반숙 계란 → 밥 → 부재료 → 가장자리 간장 순서를 지켜보세요.` });
+    if (avgHz > 0 && avgHz < st.targetHzMin) fb.push({ kind: 'warn', text: `평균 웍질 ${avgHz.toFixed(1)}Hz로 조금 느렸어요. 밥알 낙하 주기(0.22초)에 맞춰 더 빠르게 흔들어 보세요.` });
+    if (avgHz > st.targetHzMax) fb.push({ kind: 'warn', text: `평균 웍질 ${avgHz.toFixed(1)}Hz로 너무 빨랐어요. 공중 체공 시간과 박자가 어긋나 에너지가 낭비됩니다.` });
+    if (burn > 40) fb.push({ kind: 'warn', text: `탐 위험이 ${Math.round(burn)}%까지 올랐어요! 밥알이 팬에 붙어 있지 않도록 계속 띄워 주세요.` });
+    if (fb.length === 0) fb.push({ kind: 'ok', text: '고슬고슬하고 불향이 깔끔하게 살아난 한 그릇이에요!' });
+    document.getElementById('fb-list').innerHTML = fb.map(f => `<div class="fb-item ${f.kind === 'warn' ? 'warn' : ''}">${f.text}</div>`).join('');
+
+    toast(`${total}점 (${grade}등급)! 아래 채점 결과를 확인하세요`);
+    document.getElementById('result-card').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+
+  // Motion Sensor Setup (Android Chrome / iOS Safari HTTPS PWA)
+  let wakeLock = null;
+  let sensorEvents = 0;
+  let sensorCheckTimer = null;
+  let motionThreshold = 4.8;
+
+  async function releaseWakeLock() {
+    if (wakeLock) {
+      try { await wakeLock.release(); } catch {}
+      wakeLock = null;
+    }
+  }
+
+  async function toggleSensor() {
+    if (sensorEnabled) {
+      window.removeEventListener('devicemotion', onMotion);
+      window.removeEventListener('deviceorientation', onOrient);
+      if (sensorCheckTimer) { clearTimeout(sensorCheckTimer); sensorCheckTimer = null; }
+      await releaseWakeLock();
+      sensorEnabled = false;
+      document.getElementById('btn-sensor').textContent = '📱 모션 센서 켜기';
+      document.getElementById('sensor-state').textContent = '센서 꺼짐 · 버튼 연타/스와이프로 플레이하세요';
+      return;
+    }
+    try {
+      if (!window.isSecureContext && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
+        document.getElementById('sensor-state').textContent = 'HTTPS 주소에서 열어야 크롬 모션 센서가 작동해요';
+        toast('HTTPS 주소로 열어야 모션 센서를 쓸 수 있어요');
+        return;
+      }
+      if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
+        const res = await DeviceMotionEvent.requestPermission();
+        if (res !== 'granted') { toast('모션 센서 권한이 거절되었어요'); return; }
+      }
+      if (typeof DeviceMotionEvent === 'undefined') {
+        toast('이 환경에서는 웹 모션 센서를 지원하지 않아요');
+        document.getElementById('sensor-state').textContent = '웹 모션 센서 미지원 · 스와이프 웍질을 사용해 주세요';
+        return;
+      }
+      sensorEvents = 0;
+      window.addEventListener('devicemotion', onMotion);
+      window.addEventListener('deviceorientation', onOrient);
+      sensorEnabled = true;
+      if ('wakeLock' in navigator) {
+        try { wakeLock = await navigator.wakeLock.request('screen'); } catch {}
+      }
+      document.getElementById('btn-sensor').textContent = '✅ 모션 센서 켜짐';
+      document.getElementById('sensor-state').textContent = '스마트폰을 팬 손잡이처럼 잡고 앞뒤·위아래로 흔들어 보세요!';
+      toast('모션 센서 활성화! 폰을 앞뒤로 흔들어 웍질해 보세요');
+      if (sensorCheckTimer) clearTimeout(sensorCheckTimer);
+      sensorCheckTimer = setTimeout(() => {
+        if (sensorEnabled && sensorEvents === 0) {
+          document.getElementById('sensor-state').textContent = '센서 신호가 아직 없어요 · 크롬 사이트 설정에서 모션 센서 허용 여부를 확인해 주세요';
+        }
+      }, 1500);
+    } catch {
+      toast('센서를 켤 수 없어 터치/스와이프 모드로 진행해요');
+    }
+  }
+
+  function onOrient(e) {
+    if (e.beta === null || e.beta === undefined) return;
+    const beta = e.beta;
+    const dBeta = Math.abs(beta - prevBeta);
+    if (dBeta > 6.5) lastTiltPeakTime = performance.now();
+    prevBeta = beta;
+    lastBeta = beta;
+  }
+
+  function hasVec(v) {
+    return v && (v.x !== null || v.y !== null || v.z !== null);
+  }
+
+  function onMotion(e) {
+    const useLin = hasVec(e.acceleration);
+    const acc = useLin ? e.acceleration : e.accelerationIncludingGravity;
+    if (!hasVec(acc)) return;
+    sensorEvents++;
+    const mag = Math.hypot(acc.x || 0, acc.y || 0, acc.z || 0);
+    const dynamic = useLin ? mag : Math.max(0, Math.abs(mag - 9.8));
+    smoothAcc = smoothAcc * 0.55 + dynamic * 0.45;
+    const g = smoothAcc / 9.8;
+    document.getElementById('sensor-raw').textContent = `a=${g.toFixed(2)}g · β=${Math.round(lastBeta)}° · ${useLin ? 'LIN' : 'GRV'}`;
+
+    const now = performance.now();
+    if (running && smoothAcc > motionThreshold && prevSmoothAcc <= motionThreshold && now - lastMotionToss > 180) {
+      lastMotionToss = now;
+      lastAccPeakTime = now;
+      const dtSec = Math.abs(lastAccPeakTime - lastTiltPeakTime) / 1000;
+      const period = currentHz > 0.5 ? 1 / currentHz : 0.35;
+      const estRad = clamp((dtSec / period) * Math.PI * 2, 0.2, 2.2);
+      if (navigator.vibrate) try { navigator.vibrate(22); } catch {}
+      triggerToss(lastTiltPeakTime > 0 && dtSec < 0.8 ? estRad : 1.0);
+    }
+    prevSmoothAcc = smoothAcc;
+  }
+
+  // Side-View Wok Canvas Renderer
+  function drawWok(now) {
+    const canvas = document.getElementById('wok-canvas');
+    const ctx = canvas.getContext('2d');
+    const W = canvas.width, H = canvas.height;
+    const dt = lastFrameMs ? Math.min(0.05, (now - lastFrameMs) / 1000) : 0.016;
+    lastFrameMs = now;
+
+    if (running) {
+      const elapsed = (now - startMs) / 1000;
+      const m = Math.floor(elapsed / 60), s = Math.floor(elapsed % 60);
+      document.getElementById('timer-badge').textContent = `조리 중 · ${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+      const st = STAGES[stageIdx];
+      // Decay Hz if idle
+      const idleSec = tossTimes.length ? (now - tossTimes[tossTimes.length - 1]) / 1000 : elapsed;
+      if (idleSec > 1.2) currentHz = Math.max(0, currentHz - dt * 1.4);
+      // Burning if stationary with ingredients
+      if (addedIds.length > 0 && idleSec > 1.1) {
+        burn = clamp(burn + dt * 6.5 * st.burnRate * (heat / 70), 0, 100);
+      }
+      heat = clamp(heat + dt * 0.4, 40, 100);
+    }
+
+    if (wokAnimT > 0) {
+      wokAnimT = Math.max(0, wokAnimT - dt * 3.1);
+      const p = 1 - wokAnimT; // 0..1 cycle
+      activePhase = Math.min(3, Math.floor(p * 4));
+      // 4-phase Ko & Hu elliptical seesaw kinematics
+      const ang = p * Math.PI * 2;
+      wokShift = Math.sin(ang) * 28;
+      wokTilt = -0.06 + Math.sin(ang - 1.0) * 0.24;
+    } else {
+      activePhase = -1;
+      wokShift *= 0.85;
+      wokTilt = wokTilt * 0.85 - 0.06 * 0.15;
+    }
+    flameBoost = Math.max(0, flameBoost - dt * 2.2);
+
+    ctx.clearRect(0, 0, W, H);
+
+    // Stove burner rim (fulcrum!)
+    ctx.fillStyle = '#332924';
+    ctx.fillRect(140, 292, 240, 18);
+    ctx.fillStyle = '#57463C';
+    ctx.fillRect(130, 286, 260, 8);
+
+    // Gas Flames (boosted on toss / soy sauce)
+    const flameH = 26 + flameBoost * 42 + Math.sin(now * 0.025) * 6 + (heat - 50) * 0.3;
+    for (let i = 0; i < 7; i++) {
+      const fx = 185 + i * 25 + Math.sin(now * 0.02 + i) * 4;
+      const g = ctx.createLinearGradient(fx, 292, fx, 292 - flameH);
+      g.addColorStop(0, '#38BDF8');
+      g.addColorStop(0.45, '#F97316');
+      g.addColorStop(1, 'rgba(251,191,36,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(fx - 12, 292);
+      ctx.quadraticCurveTo(fx, 292 - flameH * 1.15, fx + 12, 292);
+      ctx.closePath(); ctx.fill();
+    }
+
+    // Wok body + Handle (tilting around stove rim fulcrum)
+    ctx.save();
+    ctx.translate(260 + wokShift, 268);
+    ctx.rotate(wokTilt);
+    // Iron bowl
+    ctx.fillStyle = '#1E1B18';
+    ctx.strokeStyle = '#78716C';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(0, -68, 128, Math.PI * 0.14, Math.PI * 0.86);
+    ctx.stroke();
+    ctx.fillStyle = '#292524';
+    ctx.beginPath();
+    ctx.arc(0, -68, 124, Math.PI * 0.15, Math.PI * 0.85);
+    ctx.lineTo(-108, -12);
+    ctx.closePath(); ctx.fill();
+    // Base rice mound inside wok
+    if (addedIds.includes('rice') || addedIds.includes('egg')) {
+      ctx.fillStyle = addedIds.includes('egg') ? '#FDE047' : '#FFF7ED';
+      ctx.beginPath();
+      ctx.ellipse(0, 12, 76, 18, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Wooden handle extending right
+    ctx.fillStyle = '#78350F';
+    ctx.strokeStyle = '#A16207';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(114, -22, 138, 18, 8);
+    ctx.fill(); ctx.stroke();
+    ctx.restore();
+
+    // Airborne particles (projectile gravity!)
+    particles.forEach(pt => {
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+      pt.vy += 680 * dt;
+      pt.life -= dt * (pt.kind === 'spark' ? 2.1 : 0.85);
+      ctx.globalAlpha = clamp(pt.life, 0, 1);
+      ctx.fillStyle = pt.color;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+    particles = particles.filter(p => p.life > 0 && p.y < 320);
+
+    // Fulcrum indicator dot
+    ctx.fillStyle = 'rgba(20,184,166,0.9)';
+    ctx.beginPath(); ctx.arc(260, 286, 4.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.65)';
+    ctx.font = 'bold 11px Pretendard, sans-serif';
+    ctx.fillText('화덕 받침점', 228, 326);
+
+    // Swipe motion trail for tactile feedback
+    if (swipeTrail.length > 1) {
+      swipeTrail.forEach(tr => { tr.life -= dt * 3.8; });
+      swipeTrail = swipeTrail.filter(tr => tr.life > 0);
+      for (let i = 1; i < swipeTrail.length; i++) {
+        const a = swipeTrail[i - 1], b = swipeTrail[i];
+        ctx.strokeStyle = `rgba(251,191,36,${clamp(b.life * 0.85, 0, 0.85)})`;
+        ctx.lineWidth = Math.max(2, b.life * 10);
+        ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+      }
+    }
+
+    // Update HUD & gauges
+    document.getElementById('hud-hz').textContent = `${currentHz.toFixed(1)} Hz (목표 ${STAGES[stageIdx].targetHzMin}~${STAGES[stageIdx].targetHzMax})`;
+    document.getElementById('hud-phase').textContent = `위상차 ${phaseEst !== null ? phaseEst.toFixed(2) : '--'} rad`;
+    document.getElementById('hud-toss').textContent = `${tossCount}회`;
+    document.getElementById('v-hei').textContent = `${Math.round(wokHei)}%`;
+    document.getElementById('bar-hei').style.width = `${wokHei}%`;
+    document.getElementById('v-fluff').textContent = `${Math.round(fluff)}%`;
+    document.getElementById('bar-fluff').style.width = `${fluff}%`;
+    document.getElementById('v-heat').textContent = `${Math.round(heat)}%`;
+    document.getElementById('bar-heat').style.width = `${heat}%`;
+    document.getElementById('v-burn').textContent = `${Math.round(burn)}%`;
+    document.getElementById('bar-burn').style.width = `${burn}%`;
+    document.querySelectorAll('.phase-box').forEach(b => b.classList.toggle('active', Number(b.dataset.ph) === activePhase));
+
+    requestAnimationFrame(drawWok);
+  }
+
+  // Upgraded responsive swipe wok toss (triggers during drag + visual trail + speed-based phase)
+  const canvasEl = document.getElementById('wok-canvas');
+  let swipeTrail = [];
+  let swipeActive = false, lastSwipeY = null, lastSwipeMs = 0, lastSwipeTossMs = 0;
+  const toCanvasPt = e => {
+    const r = canvasEl.getBoundingClientRect();
+    return { x: (e.clientX - r.left) * (canvasEl.width / r.width), y: (e.clientY - r.top) * (canvasEl.height / r.height) };
+  };
+  canvasEl.addEventListener('pointerdown', e => {
+    swipeActive = true;
+    const pt = toCanvasPt(e);
+    dragStartY = pt.y; lastSwipeY = pt.y; lastSwipeMs = performance.now();
+    swipeTrail = [{ x: pt.x, y: pt.y, life: 1.0 }];
+  });
+  canvasEl.addEventListener('pointermove', e => {
+    if (!swipeActive) return;
+    const pt = toCanvasPt(e);
+    const now = performance.now();
+    swipeTrail.push({ x: pt.x, y: pt.y, life: 1.0 });
+    if (swipeTrail.length > 18) swipeTrail.shift();
+    if (lastSwipeY !== null && now - lastSwipeTossMs > 160) {
+      const dy = lastSwipeY - pt.y;
+      if (Math.abs(dy) >= 20) {
+        const dtMs = Math.max(12, now - lastSwipeMs);
+        const speed = Math.abs(dy) / dtMs; // px/ms
+        const estPhase = clamp(0.55 + speed * 0.45, 0.55, 1.55);
+        triggerToss(estPhase);
+        lastSwipeTossMs = now;
+        lastSwipeY = pt.y;
+        lastSwipeMs = now;
+      }
+    }
+  });
+  ['pointerup','pointercancel','pointerleave'].forEach(ev => canvasEl.addEventListener(ev, () => {
+    swipeActive = false; dragStartY = null; lastSwipeY = null;
+  }));
+
+  document.getElementById('btn-start').addEventListener('click', startCook);
+  document.getElementById('btn-toss').addEventListener('click', () => triggerToss());
+  document.getElementById('btn-sensor').addEventListener('click', toggleSensor);
+  document.getElementById('btn-finish').addEventListener('click', finishCook);
+  document.getElementById('btn-sound').addEventListener('click', () => {
+    soundOn = !soundOn;
+    document.getElementById('btn-sound').textContent = soundOn ? '🔊 소리 켜짐' : '🔇 소리 꺼짐';
+  });
+
+  renderStages();
+  renderIngredients();
+  document.getElementById('best-badge').textContent = `최고 ${getBest(STAGES[0].id) !== null ? getBest(STAGES[0].id) + '점' : '-'}`;
+  requestAnimationFrame(drawWok);
+})();
+</script>
+</body>
+</html>
